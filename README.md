@@ -50,6 +50,17 @@ Outputs: `results/four_region_paper/<name>[_stronger]/`
 
 Step 6 synthesis tables/plots align with `uqlab-streamlit/docs/features/four-region-step6-synthesis.tex`.
 
+Precomputed Step 6 analysis (`analysis/four_region_metrics/`: `signal_group_confusion.csv`, `signal_spearman.csv`, `model_accuracy_by_pack.csv`, box plots) ships in [`artifacts/notebook_four_region_paper_analysis.zip`](artifacts/notebook_four_region_paper_analysis.zip). Re-sync from uqlab-streamlit or extract locally:
+
+```bash
+./scripts/sync_paper_analysis.sh
+# or, without uqlab-streamlit:
+mkdir -p results/notebook_four_region_paper
+unzip -q artifacts/notebook_four_region_paper_analysis.zip -d results/notebook_four_region_paper
+```
+
+Paths match `results/notebook_four_region_paper/<run>/analysis/four_region_metrics/`.
+
 ## Configs
 
 `configs/experiment/four_region_{fashion_mlp,cifar_resnet,cifar_dinov2}.yaml` — shared four-region class partition preset.
