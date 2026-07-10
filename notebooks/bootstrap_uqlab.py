@@ -5,11 +5,13 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+_NOTEBOOK_REPO = Path(__file__).resolve().parent.parent
+
 
 def candidate_repo_roots() -> list[Path]:
     seen: set[Path] = set()
     roots: list[Path] = []
-    for base in (Path.cwd(), *Path.cwd().parents):
+    for base in (_NOTEBOOK_REPO, Path.cwd(), *Path.cwd().parents):
         for candidate in (
             base,
             base / "four-region-benchmark",
@@ -24,16 +26,14 @@ def candidate_repo_roots() -> list[Path]:
 
 
 def ensure_uqlab_path() -> Path:
-    """Return repo root whose ``src/`` contains ``uqlab_core`` (local vendor first)."""
+    """Return repo root whose ``src/`` contains ``uqlab_core`` (notebook repo first)."""
     for base in candidate_repo_roots():
-        # Prefer vendored copy in four-region-benchmark (or any repo with src/uqlab_core).
         local_src = base / "src"
         if (local_src / "uqlab_core").is_dir():
             src_s = str(local_src)
             if src_s not in sys.path:
                 sys.path.insert(0, src_s)
             return base
-        # Fallback: sibling uqlab-streamlit checkout.
         sibling_src = base / "uqlab-streamlit" / "src"
         if (sibling_src / "uqlab_core").is_dir():
             src_s = str(sibling_src)
