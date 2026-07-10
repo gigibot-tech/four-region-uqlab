@@ -2,10 +2,28 @@
 
 Self-contained four-region uncertainty benchmark with a **vendored** [`uqlab_core`](src/uqlab_core).
 
-| Notebook | Purpose |
-|----------|---------|
-| [`notebooks/four_region_benchmark.ipynb`](notebooks/four_region_benchmark.ipynb) | Assignment walkthrough — 6 steps, one dataset at a time |
-| [`notebooks/four_region_paper_flow.ipynb`](notebooks/four_region_paper_flow.ipynb) | Paper flow — Fashion MLP + CIFAR ResNet + CIFAR DINOv2, default or stronger training |
+## Quick start
+
+**Notebooks are the main entry point** — open one in Jupyter and run all cells after [Setup](#setup).
+
+| Start here | Notebook |
+|------------|----------|
+| Full paper benchmark (recommended) | [`notebooks/four_region_paper_flow.ipynb`](notebooks/four_region_paper_flow.ipynb) |
+| Step-by-step tutorial | [`notebooks/four_region_benchmark.ipynb`](notebooks/four_region_benchmark.ipynb) |
+
+Optional single YAML run without a notebook:
+
+```bash
+python scripts/runners/run_fast_uncertainty_classification.py --config configs/experiment/four_region_fashion_mlp.yaml
+```
+
+Systematic validation sweeps (noise/sparsity grids) live in the sibling [uqlab-streamlit](../uqlab-streamlit) repo — see [`validation-sweeps.md`](../uqlab-streamlit/docs/features/validation-sweeps.md). List preset grids from here:
+
+```bash
+./scripts/list_sweep_presets.sh
+```
+
+This repo runs **one partition point per notebook execution**.
 
 ## Setup
 
@@ -36,17 +54,19 @@ Or set `UQLAB_STREAMLIT_ROOT` if the sibling path differs.
 | 1 | `DATASET` + `load_classification_dataset` + `ctx` |
 | 2 | `CLASS_REGIONS` + `build_run_data` |
 | 3 | `train_classifier` |
-| 4 | Attribution (GradDot + DualXDA) |
+| 4 | Attribution (DualXDA; optional GradDot / EK-FAC) |
 | 5 | Registry metrics + `score_uncertainty_signals` |
-| 6 | Box plots by eval pack |
+| 6 | `analyze_four_region_run` — Step 6 synthesis tables/plots |
 
 Outputs: `results/four_region_benchmark/<name>/`
+
+**Step 6 profiles:** `report_profile="synthesis"` (default) logs headline numbers aligned with `four-region-step6-synthesis.tex`. `report_profile="full"` prints all pairwise axes, Spearman grids, and class ECDFs.
 
 ### Paper flow (`four_region_paper_flow.ipynb`)
 
 Three YAML presets (`fashion_mlp`, `cifar_resnet`, `cifar_dinov2`), optional `LEARNING_MODE = "stronger"` (24 epochs, LR `5e-4`).
 
-Outputs: `results/four_region_paper/<name>[_stronger]/`
+Outputs: `results/notebook_four_region_paper/<name>[_stronger]/`
 
 Step 6 synthesis tables/plots align with `uqlab-streamlit/docs/features/four-region-step6-synthesis.tex`.
 

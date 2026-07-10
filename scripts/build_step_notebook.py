@@ -158,7 +158,7 @@ from uqlab_core.evaluation import collect_uncertainty_signals
 from uqlab_core.evaluation.signals.catalog import AttributionBackend
 from uqlab_core.runner.notebook_run import apply_attribution_backends
 
-ENABLE_GRADDOT = True
+ENABLE_GRADDOT = False
 ENABLE_EK_FAC = ctx.has_kronfluence
 
 apply_attribution_backends(cfg, enable_graddot=ENABLE_GRADDOT, enable_ek_fac=ENABLE_EK_FAC)
@@ -211,32 +211,32 @@ for row in eval_summary.get("auroc_rows", [])[:12]:
 """
     ),
     md(
-        """## Step 6 — Do metrics separate the four regions?
+        """## Step 6 — Notebook analysis (not pipeline scoring)
 
-Box plots by group. **Questions:**
+Post-hoc tables and plots aligned with `four-region-step6-synthesis.tex`.
+
+`report_profile="synthesis"` (default) logs headline Step 6 numbers only; `report_profile="full"` prints all pairwise axes, Spearman grids, and class ECDFs.
+
+**Questions:**
 - Do aleatoric metrics rise mainly for the **noisy** region?
 - Do epistemic metrics rise mainly for the **sparse** region?
 - How do **OOD** and **clean** compare?
 """
     ),
     code(
-        """from uqlab_core.evaluation.reporting.four_region_reporting import (
-    four_region_signals_dataframe,
-    list_four_region_signal_columns,
-    plot_four_region_metrics_by_group,
-)
-from uqlab_core.runner.notebook_run import default_four_region_plot_metrics
+        """from uqlab_core.evaluation.reporting.four_region_analysis import analyze_four_region_run
 
-metrics = default_four_region_plot_metrics(
+analysis = analyze_four_region_run(
+    run_dir,
+    title_prefix=RUN_NAME,
+    device=ctx.device if hasattr(ctx, "device") else None,
     enable_graddot=ENABLE_GRADDOT,
     enable_ek_fac=ENABLE_EK_FAC,
+    report_profile="synthesis",  # "full" for exploratory diagnostics
 )
-df = four_region_signals_dataframe(run_dir)
-metrics = [m for m in metrics if m in df.columns] or list_four_region_signal_columns(df)
-
+df = analysis.df
 out_dir = run_dir / "analysis" / "four_region_metrics"
-paths = plot_four_region_metrics_by_group(df, metrics, out_dir, title_prefix=RUN_NAME)
-print(f"Saved {len(paths)} plots under {out_dir}")
+print(f"Step 6 complete — {len(analysis.plot_paths)} plots under {out_dir}")
 """
     ),
     md("## Optional — both datasets in one shot\n\nBatch shortcut after you understand the steps above."),

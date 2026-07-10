@@ -140,7 +140,11 @@ def print_synthesis_pool_auroc(pair_auroc: pd.DataFrame, df: pd.DataFrame | None
             "attribution_entropy_dualxda",
             "mutual_info",
         )
-        for signal in (*width_signals, "coherence_dualxda"):
+        for signal in (
+            *width_signals,
+            "coherence_dualxda",
+            "inverse_coherence_dualxda",
+        ):
             col = signal
             if col not in pair_auroc.columns:
                 short = "coherence" if signal == "coherence_dualxda" else None
@@ -153,6 +157,15 @@ def print_synthesis_pool_auroc(pair_auroc: pd.DataFrame, df: pd.DataFrame | None
                 label = "coherence_dualxda" if signal == "coherence_dualxda" else signal
                 print(f"    {label:38s}  {float(val):.3f}")
 
+        for pair, signal in SYNTHESIS_AUX_PAIRS:
+            if pair != SYNTHESIS_PRIMARY_PAIR:
+                continue
+            if signal not in pair_auroc.columns:
+                continue
+            val = row.get(signal)
+            if pd.notna(val):
+                print(f"    {signal:38s}  {float(val):.3f}")
+
     for pair, signal in SYNTHESIS_AUX_PAIRS:
         if pair == SYNTHESIS_PRIMARY_PAIR:
             continue
@@ -161,6 +174,28 @@ def print_synthesis_pool_auroc(pair_auroc: pd.DataFrame, df: pd.DataFrame | None
         val = pair_auroc.loc[pair, signal]
         if pd.notna(val):
             print(f"  [{pair}] {signal}: {float(val):.3f}")
+
+
+def print_synthesis_backend_coh(pair_auroc: pd.DataFrame) -> None:
+    """``noisy_vs_sparse`` inverse_coherence per backend (tab:backend-coh)."""
+    if SYNTHESIS_PRIMARY_PAIR not in pair_auroc.index:
+        return
+    row = pair_auroc.loc[SYNTHESIS_PRIMARY_PAIR]
+    backends = (
+        ("inverse_coherence_dualxda", "DualXDA"),
+        ("inverse_coherence_ek_fak", "EK-FAC"),
+        ("inverse_coherence_graddot", "GradDot"),
+    )
+    hits = [
+        (label, float(row[col]))
+        for col, label in backends
+        if col in pair_auroc.columns and pd.notna(row.get(col))
+    ]
+    if not hits:
+        return
+    print("\nBackend check (noisy_vs_sparse inverse_coherence):")
+    for label, val in hits:
+        print(f"  {label:8s}  {val:.3f}")
 
 
 def _pairwise_auroc_on_df(df: pd.DataFrame, scores: pd.Series, pair_label: str) -> float | None:
@@ -285,6 +320,7 @@ def print_synthesis_step6_summary(
 
     print_hi_pr_agreement(df, log=True)
     print_synthesis_pool_auroc(pair_auroc, df=df)
+    print_synthesis_backend_coh(pair_auroc)
     print_synthesis_task2(spearman_table)
     print("=" * 60)
     print(
@@ -305,6 +341,7 @@ __all__ = [
     "SYNTHESIS_TASK2_TARGETS",
     "is_synthesis_profile",
     "print_hi_pr_agreement",
+    "print_synthesis_backend_coh",
     "print_synthesis_pack_accuracy",
     "print_synthesis_pool_auroc",
     "print_synthesis_step6_summary",
