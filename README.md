@@ -4,12 +4,15 @@ Self-contained four-region uncertainty benchmark with a **vendored** [`uqlab_cor
 
 ## Quick start
 
-**Notebooks are the main entry point** — open one in Jupyter and run all cells after [Setup](#setup).
+**Notebook entry point:** [`notebooks/four_region_paper_flow.ipynb`](notebooks/four_region_paper_flow.ipynb) — run all cells after [Setup](#setup).
 
-| Start here | Notebook |
-|------------|----------|
-| Full paper benchmark (recommended) | [`notebooks/four_region_paper_flow.ipynb`](notebooks/four_region_paper_flow.ipynb) |
-| Step-by-step tutorial | [`notebooks/four_region_benchmark.ipynb`](notebooks/four_region_benchmark.ipynb) |
+| Option | How |
+|--------|-----|
+| Full paper flow (default) | `RUN_NAMES = ["fashion_mlp", "cifar_resnet", "cifar_dinov2"]` |
+| Single dataset | `RUN_NAMES = ["fashion_mlp"]` |
+| Stronger training | `LEARNING_MODE = "stronger"` (24 epochs) |
+
+[`notebooks/four_region_benchmark.ipynb`](notebooks/four_region_benchmark.ipynb) is a redirect stub only.
 
 Optional single YAML run without a notebook:
 
@@ -21,6 +24,14 @@ Systematic validation sweeps (noise/sparsity grids) live in the sibling [uqlab-s
 
 ```bash
 ./scripts/list_sweep_presets.sh
+```
+
+Validate or repair notebook JSON (nbformat 5):
+
+```bash
+python scripts/validate_notebooks.py          # check only
+python scripts/validate_notebooks.py --fix    # repair stream name / cell ids
+python scripts/normalize_notebooks.py --write --clear-outputs   # after a local run
 ```
 
 This repo runs **one partition point per notebook execution**.
@@ -45,32 +56,23 @@ pip install -e src/uqlab_core[dinov2]
 
 Or set `UQLAB_STREAMLIT_ROOT` if the sibling path differs.
 
-## Notebook flows
-
-### Assignment (`four_region_benchmark.ipynb`)
-
-| Step | What |
-|------|------|
-| 1 | `DATASET` + `load_classification_dataset` + `ctx` |
-| 2 | `CLASS_REGIONS` + `build_run_data` |
-| 3 | `train_classifier` |
-| 4 | Attribution (DualXDA; optional GradDot / EK-FAC) |
-| 5 | Registry metrics + `score_uncertainty_signals` |
-| 6 | `analyze_four_region_run` — Step 6 synthesis tables/plots |
-
-Outputs: `results/four_region_benchmark/<name>/`
-
-**Step 6 profiles:** `report_profile="synthesis"` (default) logs headline numbers aligned with `four-region-step6-synthesis.tex`. `report_profile="full"` prints all pairwise axes, Spearman grids, and class ECDFs.
-
-### Paper flow (`four_region_paper_flow.ipynb`)
+## Paper flow (`four_region_paper_flow.ipynb`)
 
 Three YAML presets (`fashion_mlp`, `cifar_resnet`, `cifar_dinov2`), optional `LEARNING_MODE = "stronger"` (24 epochs, LR `5e-4`).
+
+| Cell | What |
+|------|------|
+| 1 | `RUN_NAMES`, `LEARNING_MODE`, bootstrap `uqlab_core` |
+| 2 | Train + eval all selected presets (`run_one_four_region_point`) |
+| 3 | `analyze_four_region_run(report_profile="synthesis")` — pack class check, partition acc, Task 1/2 |
 
 Outputs: `results/notebook_four_region_paper/<name>[_stronger]/`
 
 Step 6 synthesis tables/plots align with `uqlab-streamlit/docs/features/four-region-step6-synthesis.tex`.
 
-Precomputed Step 6 analysis (`analysis/four_region_metrics/`: `signal_group_confusion.csv`, `signal_spearman.csv`, `model_accuracy_by_pack.csv`, box plots) ships in [`artifacts/notebook_four_region_paper_analysis.zip`](artifacts/notebook_four_region_paper_analysis.zip). Re-sync from uqlab-streamlit or extract locally:
+**Step 6 profiles:** `report_profile="synthesis"` (default) logs headline numbers + eval-pack class validation. `report_profile="full"` prints all pairwise axes, Spearman grids, and class ECDFs.
+
+Precomputed Step 6 analysis ships in [`artifacts/notebook_four_region_paper_analysis.zip`](artifacts/notebook_four_region_paper_analysis.zip). Re-sync from uqlab-streamlit or extract locally:
 
 ```bash
 ./scripts/sync_paper_analysis.sh
@@ -79,11 +81,9 @@ mkdir -p results/notebook_four_region_paper
 unzip -q artifacts/notebook_four_region_paper_analysis.zip -d results/notebook_four_region_paper
 ```
 
-Paths match `results/notebook_four_region_paper/<run>/analysis/four_region_metrics/`.
-
 ## Configs
 
-`configs/experiment/four_region_{fashion_mlp,cifar_resnet,cifar_dinov2}.yaml` — shared four-region class partition preset.
+`configs/experiment/four_region_{fashion_mlp,cifar_resnet,cifar_dinov2}.yaml` — shared four-region class partition preset (Fashion-MNIST / CIFAR-10, classes 0–9 in four regions).
 
 ## Tests
 
