@@ -1,4 +1,4 @@
-"""Add repo ``src/`` to ``sys.path`` so ``import uqlab`` works from notebooks."""
+"""Add local or sibling ``src/`` to ``sys.path`` so ``import uqlab_core`` works from notebooks."""
 
 from __future__ import annotations
 
@@ -12,8 +12,8 @@ def candidate_repo_roots() -> list[Path]:
     for base in (Path.cwd(), *Path.cwd().parents):
         for candidate in (
             base,
-            base / "uqlab-streamlit",
             base / "four-region-benchmark",
+            base / "uqlab-streamlit",
         ):
             resolved = candidate.resolve()
             if resolved in seen:
@@ -24,15 +24,27 @@ def candidate_repo_roots() -> list[Path]:
 
 
 def ensure_uqlab_path() -> Path:
+    """Return repo root whose ``src/`` contains ``uqlab_core`` (local vendor first)."""
     for base in candidate_repo_roots():
-        src = base / "src"
-        if (src / "uqlab").is_dir():
-            src_s = str(src)
+        # Prefer vendored copy in four-region-benchmark (or any repo with src/uqlab_core).
+        local_src = base / "src"
+        if (local_src / "uqlab_core").is_dir():
+            src_s = str(local_src)
             if src_s not in sys.path:
                 sys.path.insert(0, src_s)
             return base
+        # Fallback: sibling uqlab-streamlit checkout.
+        sibling_src = base / "uqlab-streamlit" / "src"
+        if (sibling_src / "uqlab_core").is_dir():
+            src_s = str(sibling_src)
+            if src_s not in sys.path:
+                sys.path.insert(0, src_s)
+            return base / "uqlab-streamlit"
     raise ModuleNotFoundError(
-        "Could not find src/uqlab. Open the repo in Jupyter (four-region-benchmark or notebooks/)."
+        "Could not find src/uqlab_core. Either:\n"
+        "  ./scripts/sync_uqlab_core.sh\n"
+        "  pip install -e ../uqlab-streamlit/src/uqlab_core\n"
+        "or open this repo next to uqlab-streamlit."
     )
 
 
@@ -41,10 +53,7 @@ def find_bootstrap_file() -> Path:
     for candidate in (
         here,
         here.parent / "bootstrap_uqlab.py",
-        *(
-            base / "notebooks" / "bootstrap_uqlab.py"
-            for base in candidate_repo_roots()
-        ),
+        *(base / "notebooks" / "bootstrap_uqlab.py" for base in candidate_repo_roots()),
     ):
         if candidate.is_file():
             return candidate

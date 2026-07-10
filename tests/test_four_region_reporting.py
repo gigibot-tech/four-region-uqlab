@@ -7,7 +7,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from uqlab.evaluation.reporting.four_region_reporting import (
+from uqlab_core.evaluation.reporting.four_region_reporting import (
     four_region_signals_dataframe,
     list_four_region_signal_columns,
     plot_four_region_metrics_by_group,

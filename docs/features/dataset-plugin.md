@@ -38,7 +38,7 @@ Implementations: `CIFAR10NDataset`, `MNISTDataset`.
 
 ## DatasetSpec registry
 
-Registered in `uqlab.data.dataset_registry`:
+Registered in `uqlab.data.datasets.registry`:
 
 - `name`, `label`, `num_classes`, `default_root`
 - `supports_human_noise` (CIFAR-10N only)
