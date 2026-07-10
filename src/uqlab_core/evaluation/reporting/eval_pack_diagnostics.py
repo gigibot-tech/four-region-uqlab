@@ -16,7 +16,23 @@ from uqlab_core.run_artifacts import GROUP_NAMES
 __all__ = [
     "load_eval_sizes",
     "model_eval_pack_report",
+    "pack_labels_dataframe_from_results",
 ]
+
+
+def pack_labels_dataframe_from_results(
+    predictions: torch.Tensor,
+    clean_labels: torch.Tensor,
+    group_codes: torch.Tensor,
+) -> pd.DataFrame:
+    """Build ``group`` + ``clean_label`` table from ``results.pt`` tensors."""
+    lookup = {int(c): n for c, n in GROUP_NAMES.items()}
+    return pd.DataFrame(
+        {
+            "group": [lookup[int(c)] for c in group_codes.long().flatten().tolist()],
+            "clean_label": clean_labels.long().flatten().tolist(),
+        }
+    )
 
 
 def load_eval_sizes(run_dir: Path) -> dict[str, int]:
@@ -65,6 +81,15 @@ def model_eval_pack_report(
     group_codes = data["eval_group_labels"].long().flatten()
     eval_sizes = dict(eval_sizes or load_eval_sizes(run_dir))
 
+    from uqlab_core.evaluation.reporting.four_region_synthesis_profile import (
+        is_synthesis_profile,
+        print_eval_pack_class_check,
+        print_synthesis_pack_accuracy,
+        verify_eval_pack_class_assignments,
+    )
+
+    synthesis_mode = is_synthesis_profile(log_profile)
+
     if out_dir is None:
         out_dir = run_dir / "analysis" / "four_region_metrics"
     out_dir = Path(out_dir)
@@ -75,15 +100,25 @@ def model_eval_pack_report(
     num_classes = int(max(clean_labels.max().item(), predictions.max().item()) + 1)
 
     if log:
-        from uqlab_core.evaluation.reporting.four_region_synthesis_profile import (
-            is_synthesis_profile,
-            print_synthesis_pack_accuracy,
-        )
-
-        if is_synthesis_profile(log_profile):
+        if synthesis_mode:
             print("\nModel accuracy by eval pack (partition setup verification):")
         else:
             print("\nModel accuracy by eval pack (pred argmax vs clean_label):")
+
+    pack_class_report: dict[str, Any] | None = None
+    if synthesis_mode:
+        pack_df = pack_labels_dataframe_from_results(predictions, clean_labels, group_codes)
+        pack_class_report = verify_eval_pack_class_assignments(pack_df)
+        signals_path = run_dir / "per_sample_signals.csv"
+        if signals_path.is_file():
+            signals_df = pd.read_csv(signals_path)
+            if {"group", "clean_label"}.issubset(signals_df.columns):
+                csv_report = verify_eval_pack_class_assignments(signals_df)
+                if csv_report.get("ok") != pack_class_report.get("ok"):
+                    pack_class_report["csv_mismatch"] = True
+                    pack_class_report["ok"] = False
+        if log:
+            print_eval_pack_class_check(pack_class_report, log=True)
 
     for group_name in FOUR_REGION_GROUP_ORDER:
         code = next((c for c, n in GROUP_NAMES.items() if n == group_name), None)
@@ -119,7 +154,7 @@ def model_eval_pack_report(
         confusion_paths[group_name] = cm_path
 
         denom = expected_n if expected_n is not None else n
-        if log and not is_synthesis_profile(log_profile):
+        if log and not synthesis_mode:
             print(f"  {group_name:16s}  {correct:3d}/{denom}  ({accuracy:.1%})")
 
     accuracy_table = pd.DataFrame(accuracy_rows)
@@ -127,7 +162,7 @@ def model_eval_pack_report(
     if not accuracy_table.empty:
         accuracy_table.to_csv(accuracy_csv, index=False)
         if log:
-            if is_synthesis_profile(log_profile):
+            if synthesis_mode:
                 print_synthesis_pack_accuracy(accuracy_table)
             print(f"\nSaved model accuracy table: {accuracy_csv}")
 
@@ -136,4 +171,5 @@ def model_eval_pack_report(
         "accuracy_table": accuracy_table,
         "accuracy_csv": accuracy_csv if not accuracy_table.empty else None,
         "confusion_paths": confusion_paths,
+        "pack_class_report": pack_class_report,
     }

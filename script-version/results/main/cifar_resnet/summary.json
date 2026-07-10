@@ -1,0 +1,844 @@
+{
+  "config": {
+    "config_file": "/Users/andrearachetta/Documents/old_pilots/four-region-benchmark/configs/experiment/four_region_cifar_resnet.yaml",
+    "seed": 42,
+    "device": "mps",
+    "data": {
+      "dataset_name": "cifar10",
+      "noise_type": "clean_label",
+      "partition_mode": "four_region",
+      "class_regions": {
+        "noisy": {
+          "classes": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "label_flip_pct": 30.0,
+          "train_fraction": 1.0
+        },
+        "sparse": {
+          "classes": [
+            4,
+            5
+          ],
+          "train_fraction": 0.1
+        },
+        "clean": {
+          "classes": [
+            6,
+            7
+          ],
+          "train_fraction": 1.0
+        },
+        "ood": {
+          "classes": [
+            8,
+            9
+          ],
+          "train_fraction": 0.0
+        }
+      },
+      "under_supported_classes": [
+        4,
+        5
+      ],
+      "under_train_per_class": 10,
+      "regular_train_per_class": 500,
+      "aleatoric_noise_percentage": 0.0,
+      "per_class_config": null,
+      "eval_per_group": 200
+    },
+    "model": {
+      "architecture": "resnet18",
+      "training_scope": "full",
+      "training_mode": "end_to_end",
+      "dinov2_model": "small",
+      "hidden_dim": 256,
+      "dropout": 0.2,
+      "use_untrained_resnet": false,
+      "checkpoint_path": null,
+      "num_conv_layers": 3,
+      "conv_channels": [
+        32,
+        64,
+        64
+      ]
+    },
+    "training": {
+      "epochs": 12,
+      "learning_rate": 0.001,
+      "weight_decay": 0.0001,
+      "train_batch_size": 128,
+      "feature_batch_size": 64
+    },
+    "evaluation": {
+      "mc_passes": 10,
+      "top_k": 10,
+      "attribution_method": "dualxda",
+      "attribution_backends": [
+        "dualxda"
+      ],
+      "signals": {
+        "predictive": [
+          "expected_entropy",
+          "mutual_info"
+        ],
+        "logit": [
+          "inverse_logit_magnitude"
+        ],
+        "attribution": [
+          "coherence_dualxda",
+          "inverse_coherence_dualxda",
+          "inverse_mass_dualxda",
+          "inverse_dominance_dualxda",
+          "attribution_entropy_dualxda",
+          "attribution_participation_dualxda",
+          "attribution_signed_split_dualxda",
+          "attribution_variance_dualxda"
+        ]
+      }
+    }
+  },
+  "under_supported_classes": [
+    4,
+    5
+  ],
+  "train_size": 4000,
+  "eval_sizes": {
+    "clean": 200,
+    "aleatoric_like": 200,
+    "epistemic_like": 200,
+    "ood_like": 200
+  },
+  "eval_protocol": {
+    "architecture_invariant": true,
+    "rationale": "Eval indices sampled from CIFAR-10N pools before training; all architectures at same sweep point use same seed/eval_per_group/under_supported_classes (fixed test set, varying train UQ method - same as uq_disentanglement design).",
+    "eval_per_group": 200,
+    "groups": [
+      "clean",
+      "aleatoric_like",
+      "epistemic_like",
+      "ood_like"
+    ],
+    "under_supported_classes": [
+      4,
+      5
+    ],
+    "seed": 42
+  },
+  "signal_formulas": {
+    "schema_version": 1,
+    "eval_protocol": {
+      "architecture_invariant": true,
+      "rationale": "Eval indices sampled from CIFAR-10N pools before training; all architectures at same sweep point use same seed/eval_per_group/under_supported_classes (fixed test set, varying train UQ method - same as uq_disentanglement design).",
+      "eval_per_group": 200,
+      "groups": [
+        "clean",
+        "aleatoric_like",
+        "epistemic_like",
+        "ood_like"
+      ],
+      "under_supported_classes": [
+        4,
+        5
+      ],
+      "seed": 42
+    },
+    "parameters": {
+      "top_k": 10,
+      "mc_passes": 10,
+      "mass_eps": 1e-08
+    },
+    "exported_signals": [
+      "msp_uncertainty",
+      "predictive_entropy",
+      "mutual_info",
+      "coherence",
+      "inverse_coherence",
+      "inverse_dominance",
+      "inverse_mass",
+      "inverse_logit_magnitude"
+    ],
+    "signals": {
+      "msp_uncertainty": {
+        "signal": "msp_uncertainty",
+        "label": "MSP uncertainty",
+        "category": "predictive",
+        "parts": [
+          {
+            "name": "p_bar",
+            "description": "Mean softmax over MC passes",
+            "source": "mc_dropout"
+          }
+        ],
+        "operators": [
+          {
+            "op": "mc_mean",
+            "inputs": [
+              "p(y|x,\u03b8_t)"
+            ],
+            "params": {
+              "n_passes": 10
+            }
+          },
+          {
+            "op": "max",
+            "inputs": [
+              "p_bar"
+            ],
+            "params": {
+              "dim": "class"
+            }
+          },
+          {
+            "op": "one_minus",
+            "inputs": [
+              "max_p"
+            ],
+            "params": {}
+          }
+        ],
+        "formula": "1 - max_c E_t[p(y=c|x,\u03b8_t)]",
+        "implementation": "attribution_signals.map_mc_dropout_to_predictive_signals",
+        "exported_in_experiment": true
+      },
+      "predictive_entropy": {
+        "signal": "predictive_entropy",
+        "label": "Predictive entropy",
+        "category": "predictive",
+        "parts": [
+          {
+            "name": "p_bar",
+            "description": "Mean softmax over MC passes",
+            "source": "mc_dropout"
+          }
+        ],
+        "operators": [
+          {
+            "op": "mc_mean",
+            "inputs": [
+              "p(y|x,\u03b8_t)"
+            ],
+            "params": {
+              "n_passes": 10
+            }
+          },
+          {
+            "op": "entropy",
+            "inputs": [
+              "p_bar"
+            ],
+            "params": {
+              "eps": 1e-10
+            }
+          }
+        ],
+        "formula": "H(E_t[p(y|x,\u03b8_t)]) = -\u03a3_c p\u0304_c log p\u0304_c",
+        "implementation": "evaluation.signals.mc_dropout.calculate_mc_dropout_uncertainty",
+        "exported_in_experiment": true
+      },
+      "mutual_info": {
+        "signal": "mutual_info",
+        "label": "Mutual information (epistemic proxy)",
+        "category": "predictive",
+        "parts": [
+          {
+            "name": "p_t",
+            "description": "Softmax per MC pass",
+            "source": "mc_dropout"
+          },
+          {
+            "name": "p_bar",
+            "description": "Mean softmax over passes",
+            "source": "mc_dropout"
+          }
+        ],
+        "operators": [
+          {
+            "op": "mc_stack",
+            "inputs": [
+              "p(y|x,\u03b8_t)"
+            ],
+            "params": {
+              "n_passes": 10
+            }
+          },
+          {
+            "op": "entropy",
+            "inputs": [
+              "p_bar"
+            ],
+            "params": {
+              "eps": 1e-10
+            }
+          },
+          {
+            "op": "mc_mean_entropy",
+            "inputs": [
+              "p_t"
+            ],
+            "params": {
+              "eps": 1e-10
+            }
+          },
+          {
+            "op": "subtract",
+            "inputs": [
+              "H(p_bar)",
+              "E_t[H(p_t)]"
+            ],
+            "params": {}
+          }
+        ],
+        "formula": "H(E_t[p]) - E_t[H(p_t)]",
+        "implementation": "evaluation.signals.mc_dropout.calculate_mc_dropout_uncertainty",
+        "exported_in_experiment": true
+      },
+      "coherence": {
+        "signal": "coherence",
+        "label": "Attribution coherence (top-k)",
+        "category": "attribution_structure",
+        "parts": [
+          {
+            "name": "T_i",
+            "description": "DualXDA attribution to training sample i (full trace); top-10 by |T_i|",
+            "source": "dualxda_trace"
+          },
+          {
+            "name": "topk_idx",
+            "description": "Indices of top-10 influences by |T_i| per eval sample",
+            "source": "dualxda_trace"
+          }
+        ],
+        "operators": [
+          {
+            "op": "topk",
+            "inputs": [
+              "T_i"
+            ],
+            "params": {
+              "k": 10,
+              "key": "abs"
+            }
+          },
+          {
+            "op": "select",
+            "inputs": [
+              "T_i",
+              "topk_idx"
+            ],
+            "params": {}
+          },
+          {
+            "op": "sum_signed",
+            "inputs": [
+              "T_topk"
+            ],
+            "params": {}
+          },
+          {
+            "op": "sum_abs",
+            "inputs": [
+              "T_topk"
+            ],
+            "params": {}
+          },
+          {
+            "op": "ratio_abs",
+            "inputs": [
+              "sum_signed",
+              "sum_abs"
+            ],
+            "params": {
+              "eps": 1e-08
+            }
+          }
+        ],
+        "formula": "|\u03a3_{i\u2208topk} T_i| / (\u03a3_{i\u2208topk} |T_i| + \u03b5)",
+        "implementation": "attribution_signals.topk_influence_metrics",
+        "exported_in_experiment": true
+      },
+      "inverse_coherence": {
+        "signal": "inverse_coherence",
+        "label": "Inverse coherence",
+        "category": "derived",
+        "parts": [
+          {
+            "name": "coherence",
+            "description": "Top-k coherence per sample",
+            "source": "attribution_structure"
+          }
+        ],
+        "operators": [
+          {
+            "op": "one_minus",
+            "inputs": [
+              "coherence"
+            ],
+            "params": {
+              "clamp": "[0,1]"
+            }
+          }
+        ],
+        "formula": "1 - coherence",
+        "implementation": "attribution_signals.inverse_coherence_from_coherence",
+        "exported_in_experiment": true
+      },
+      "inverse_dominance": {
+        "signal": "inverse_dominance",
+        "label": "Inverse attribution dominance (top-k)",
+        "category": "derived",
+        "parts": [
+          {
+            "name": "dominance",
+            "description": "Top-k dominance per sample",
+            "source": "attribution_structure"
+          }
+        ],
+        "operators": [
+          {
+            "op": "one_minus",
+            "inputs": [
+              "dominance"
+            ],
+            "params": {
+              "clamp": "[0,1]"
+            }
+          }
+        ],
+        "formula": "1 - dominance",
+        "implementation": "signals.registry._compute_inverse_dominance",
+        "exported_in_experiment": true
+      },
+      "dominance": {
+        "signal": "dominance",
+        "label": "Attribution dominance (top-k, internal)",
+        "category": "attribution_structure",
+        "parts": [
+          {
+            "name": "T_i",
+            "description": "DualXDA attribution to training sample i (full trace); top-10 by |T_i|",
+            "source": "dualxda_trace"
+          },
+          {
+            "name": "topk_idx",
+            "description": "Indices of top-10 influences by |T_i| per eval sample",
+            "source": "dualxda_trace"
+          }
+        ],
+        "operators": [
+          {
+            "op": "topk",
+            "inputs": [
+              "T_i"
+            ],
+            "params": {
+              "k": 10,
+              "key": "abs"
+            }
+          },
+          {
+            "op": "select",
+            "inputs": [
+              "T_i",
+              "topk_idx"
+            ],
+            "params": {}
+          },
+          {
+            "op": "max_abs",
+            "inputs": [
+              "T_topk"
+            ],
+            "params": {}
+          },
+          {
+            "op": "sum_abs",
+            "inputs": [
+              "T_topk"
+            ],
+            "params": {}
+          },
+          {
+            "op": "ratio",
+            "inputs": [
+              "max_abs",
+              "sum_abs"
+            ],
+            "params": {
+              "eps": 1e-08
+            }
+          }
+        ],
+        "formula": "max_{i\u2208topk}|T_i| / (\u03a3_{i\u2208topk}|T_i| + \u03b5)",
+        "implementation": "attribution_signals.topk_influence_metrics",
+        "exported_in_experiment": false
+      },
+      "inverse_mass": {
+        "signal": "inverse_mass",
+        "label": "Inverse attribution mass",
+        "category": "derived",
+        "parts": [
+          {
+            "name": "mass_k",
+            "description": "sum of |T_i| over top-k supporters",
+            "source": "attribution_structure"
+          }
+        ],
+        "operators": [
+          {
+            "op": "reciprocal",
+            "inputs": [
+              "mass_k"
+            ],
+            "params": {
+              "eps": 1e-08
+            }
+          }
+        ],
+        "formula": "1 / (mass_k + 1e-08)",
+        "implementation": "attribution_signals.reciprocal_uncertainty",
+        "exported_in_experiment": true
+      },
+      "inverse_logit_magnitude": {
+        "signal": "inverse_logit_magnitude",
+        "label": "Inverse logit magnitude",
+        "category": "derived",
+        "parts": [
+          {
+            "name": "logit_mag",
+            "description": "|logit| for predicted class (deterministic eval forward)",
+            "source": "deterministic_forward"
+          }
+        ],
+        "operators": [
+          {
+            "op": "reciprocal",
+            "inputs": [
+              "logit_mag"
+            ],
+            "params": {
+              "eps": 1e-08
+            }
+          }
+        ],
+        "formula": "1 / (|logit_pred| + 1e-08)",
+        "implementation": "attribution_signals.reciprocal_uncertainty",
+        "exported_in_experiment": true
+      },
+      "label_disagreement": {
+        "signal": "label_disagreement",
+        "label": "Supporter label entropy",
+        "category": "attribution_semantic",
+        "parts": [
+          {
+            "name": "T_i",
+            "description": "DualXDA attribution to training sample i (full trace); top-10 by |T_i|",
+            "source": "dualxda_trace"
+          },
+          {
+            "name": "topk_idx",
+            "description": "Indices of top-10 influences by |T_i| per eval sample",
+            "source": "dualxda_trace"
+          },
+          {
+            "name": "supporter_labels",
+            "description": "Train labels at top-k positive supporters",
+            "source": "train_metadata"
+          }
+        ],
+        "operators": [
+          {
+            "op": "topk_positive",
+            "inputs": [
+              "T_i"
+            ],
+            "params": {
+              "k": 10
+            }
+          },
+          {
+            "op": "normalized_entropy",
+            "inputs": [
+              "supporter_labels"
+            ],
+            "params": {
+              "normalize": "log(C)"
+            }
+          }
+        ],
+        "formula": "H_norm(labels of top-k positive supporters)",
+        "implementation": "attribution_signals.normalized_entropy_from_labels",
+        "exported_in_experiment": false
+      },
+      "mass": {
+        "signal": "mass",
+        "label": "Top-k attribution mass (raw)",
+        "category": "attribution_structure",
+        "parts": [
+          {
+            "name": "T_i",
+            "description": "DualXDA attribution to training sample i (full trace); top-10 by |T_i|",
+            "source": "dualxda_trace"
+          },
+          {
+            "name": "topk_idx",
+            "description": "Indices of top-10 influences by |T_i| per eval sample",
+            "source": "dualxda_trace"
+          }
+        ],
+        "operators": [
+          {
+            "op": "topk",
+            "inputs": [
+              "T_i"
+            ],
+            "params": {
+              "k": 10,
+              "key": "abs"
+            }
+          },
+          {
+            "op": "select",
+            "inputs": [
+              "T_i",
+              "topk_idx"
+            ],
+            "params": {}
+          },
+          {
+            "op": "sum_abs",
+            "inputs": [
+              "T_topk"
+            ],
+            "params": {}
+          }
+        ],
+        "formula": "\u03a3_{i\u2208topk}|T_i|",
+        "implementation": "attribution_signals.topk_influence_metrics",
+        "exported_in_experiment": false
+      }
+    }
+  },
+  "dualxda_svm": {
+    "max_iter": 1000000
+  },
+  "one_vs_rest_auroc": [
+    {
+      "signal": "attribution_signed_split_dualxda",
+      "aleatoric_like_auroc": 0.4367416799068451,
+      "epistemic_like_auroc": 0.6539166569709778,
+      "ood_like_auroc": 0.4809541702270508,
+      "noisy_vs_clean_auroc": 0.5031625032424927,
+      "sparse_vs_clean_auroc": 0.6797749996185303,
+      "ood_vs_clean_auroc": 0.5318999886512756,
+      "aleatoric_skip_reason": null,
+      "epistemic_skip_reason": null,
+      "ood_skip_reason": null
+    },
+    {
+      "signal": "attribution_participation_dualxda",
+      "aleatoric_like_auroc": 0.611299991607666,
+      "epistemic_like_auroc": 0.41605833172798157,
+      "ood_like_auroc": 0.6104416847229004,
+      "noisy_vs_clean_auroc": 0.7195500135421753,
+      "sparse_vs_clean_auroc": 0.466825008392334,
+      "ood_vs_clean_auroc": 0.7270249724388123,
+      "aleatoric_skip_reason": null,
+      "epistemic_skip_reason": null,
+      "ood_skip_reason": null
+    },
+    {
+      "signal": "inverse_coherence_dualxda",
+      "aleatoric_like_auroc": 0.4250499904155731,
+      "epistemic_like_auroc": 0.7705333232879639,
+      "ood_like_auroc": 0.32355833053588867,
+      "noisy_vs_clean_auroc": 0.4492250084877014,
+      "sparse_vs_clean_auroc": 0.7444499731063843,
+      "ood_vs_clean_auroc": 0.36375001072883606,
+      "aleatoric_skip_reason": null,
+      "epistemic_skip_reason": null,
+      "ood_skip_reason": null
+    },
+    {
+      "signal": "attribution_variance_dualxda",
+      "aleatoric_like_auroc": 0.43646666407585144,
+      "epistemic_like_auroc": 0.6914666891098022,
+      "ood_like_auroc": 0.3016916811466217,
+      "noisy_vs_clean_auroc": 0.39719998836517334,
+      "sparse_vs_clean_auroc": 0.6035249829292297,
+      "ood_vs_clean_auroc": 0.28815001249313354,
+      "aleatoric_skip_reason": null,
+      "epistemic_skip_reason": null,
+      "ood_skip_reason": null
+    },
+    {
+      "signal": "inverse_mass_dualxda",
+      "aleatoric_like_auroc": 0.5738333463668823,
+      "epistemic_like_auroc": 0.31201666593551636,
+      "ood_like_auroc": 0.7101500034332275,
+      "noisy_vs_clean_auroc": 0.6275249719619751,
+      "sparse_vs_clean_auroc": 0.41990000009536743,
+      "ood_vs_clean_auroc": 0.7405750155448914,
+      "aleatoric_skip_reason": null,
+      "epistemic_skip_reason": null,
+      "ood_skip_reason": null
+    },
+    {
+      "signal": "inverse_dominance_dualxda",
+      "aleatoric_like_auroc": 0.6086916923522949,
+      "epistemic_like_auroc": 0.2443999946117401,
+      "ood_like_auroc": 0.7347583174705505,
+      "noisy_vs_clean_auroc": 0.6617000102996826,
+      "sparse_vs_clean_auroc": 0.3474000096321106,
+      "ood_vs_clean_auroc": 0.7544500231742859,
+      "aleatoric_skip_reason": null,
+      "epistemic_skip_reason": null,
+      "ood_skip_reason": null
+    },
+    {
+      "signal": "coherence_dualxda",
+      "aleatoric_like_auroc": 0.5749499797821045,
+      "epistemic_like_auroc": 0.22946666181087494,
+      "ood_like_auroc": 0.6764416694641113,
+      "noisy_vs_clean_auroc": 0.5507749915122986,
+      "sparse_vs_clean_auroc": 0.25554999709129333,
+      "ood_vs_clean_auroc": 0.6362500190734863,
+      "aleatoric_skip_reason": null,
+      "epistemic_skip_reason": null,
+      "ood_skip_reason": null
+    },
+    {
+      "signal": "attribution_entropy_dualxda",
+      "aleatoric_like_auroc": 0.6230166554450989,
+      "epistemic_like_auroc": 0.42704999446868896,
+      "ood_like_auroc": 0.6156250238418579,
+      "noisy_vs_clean_auroc": 0.7534250020980835,
+      "sparse_vs_clean_auroc": 0.49262499809265137,
+      "ood_vs_clean_auroc": 0.7510250210762024,
+      "aleatoric_skip_reason": null,
+      "epistemic_skip_reason": null,
+      "ood_skip_reason": null
+    },
+    {
+      "signal": "expected_entropy",
+      "aleatoric_like_auroc": 0.5692833065986633,
+      "epistemic_like_auroc": 0.4700166583061218,
+      "ood_like_auroc": 0.5974833369255066,
+      "noisy_vs_clean_auroc": 0.6537250280380249,
+      "sparse_vs_clean_auroc": 0.5870749950408936,
+      "ood_vs_clean_auroc": 0.6695500016212463,
+      "aleatoric_skip_reason": null,
+      "epistemic_skip_reason": null,
+      "ood_skip_reason": null
+    },
+    {
+      "signal": "mutual_info",
+      "aleatoric_like_auroc": 0.5945083498954773,
+      "epistemic_like_auroc": 0.4698833227157593,
+      "ood_like_auroc": 0.5871250033378601,
+      "noisy_vs_clean_auroc": 0.6797999739646912,
+      "sparse_vs_clean_auroc": 0.5975499749183655,
+      "ood_vs_clean_auroc": 0.6772000193595886,
+      "aleatoric_skip_reason": null,
+      "epistemic_skip_reason": null,
+      "ood_skip_reason": null
+    },
+    {
+      "signal": "inverse_logit_magnitude",
+      "aleatoric_like_auroc": 0.5726666450500488,
+      "epistemic_like_auroc": 0.454925000667572,
+      "ood_like_auroc": 0.6123083233833313,
+      "noisy_vs_clean_auroc": 0.6595500111579895,
+      "sparse_vs_clean_auroc": 0.5773000121116638,
+      "ood_vs_clean_auroc": 0.6828500032424927,
+      "aleatoric_skip_reason": null,
+      "epistemic_skip_reason": null,
+      "ood_skip_reason": null
+    }
+  ],
+  "auroc_rows": [
+    {
+      "signal": "attribution_signed_split_dualxda",
+      "aleatoric_auroc": 0.4367416799068451,
+      "epistemic_auroc": 0.6539166569709778,
+      "ood_auroc": 0.4809541702270508
+    },
+    {
+      "signal": "attribution_participation_dualxda",
+      "aleatoric_auroc": 0.611299991607666,
+      "epistemic_auroc": 0.41605833172798157,
+      "ood_auroc": 0.6104416847229004
+    },
+    {
+      "signal": "inverse_coherence_dualxda",
+      "aleatoric_auroc": 0.4250499904155731,
+      "epistemic_auroc": 0.7705333232879639,
+      "ood_auroc": 0.32355833053588867
+    },
+    {
+      "signal": "attribution_variance_dualxda",
+      "aleatoric_auroc": 0.43646666407585144,
+      "epistemic_auroc": 0.6914666891098022,
+      "ood_auroc": 0.3016916811466217
+    },
+    {
+      "signal": "inverse_mass_dualxda",
+      "aleatoric_auroc": 0.5738333463668823,
+      "epistemic_auroc": 0.31201666593551636,
+      "ood_auroc": 0.7101500034332275
+    },
+    {
+      "signal": "inverse_dominance_dualxda",
+      "aleatoric_auroc": 0.6086916923522949,
+      "epistemic_auroc": 0.2443999946117401,
+      "ood_auroc": 0.7347583174705505
+    },
+    {
+      "signal": "coherence_dualxda",
+      "aleatoric_auroc": 0.5749499797821045,
+      "epistemic_auroc": 0.22946666181087494,
+      "ood_auroc": 0.6764416694641113
+    },
+    {
+      "signal": "attribution_entropy_dualxda",
+      "aleatoric_auroc": 0.6230166554450989,
+      "epistemic_auroc": 0.42704999446868896,
+      "ood_auroc": 0.6156250238418579
+    },
+    {
+      "signal": "expected_entropy",
+      "aleatoric_auroc": 0.5692833065986633,
+      "epistemic_auroc": 0.4700166583061218,
+      "ood_auroc": 0.5974833369255066
+    },
+    {
+      "signal": "mutual_info",
+      "aleatoric_auroc": 0.5945083498954773,
+      "epistemic_auroc": 0.4698833227157593,
+      "ood_auroc": 0.5871250033378601
+    },
+    {
+      "signal": "inverse_logit_magnitude",
+      "aleatoric_auroc": 0.5726666450500488,
+      "epistemic_auroc": 0.454925000667572,
+      "ood_auroc": 0.6123083233833313
+    }
+  ],
+  "macro_f1": [
+    {
+      "signal_set": "predictive_only",
+      "macro_f1": 0.2883404456079006
+    },
+    {
+      "signal_set": "attribution_only",
+      "macro_f1": 0.43310924991965294
+    },
+    {
+      "signal_set": "combined",
+      "macro_f1": 0.4494314230978489
+    }
+  ]
+}

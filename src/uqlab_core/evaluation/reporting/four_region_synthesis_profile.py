@@ -19,6 +19,7 @@ from uqlab_core.evaluation.reporting.attribution_distribution_summary import (
     DIST_SIGNAL_COLS,
 )
 from uqlab_core.evaluation.reporting.signal_spearman_diagnostics import (
+    DEFAULT_NOISY_REGION_CLASSES,
     TASK2_TARGETS as _TASK2_TARGETS,
 )
 
@@ -64,6 +65,15 @@ SYNTHESIS_PLOT_SIGNALS: tuple[str, ...] = (
     "coherence_dualxda",
     "mutual_info",
 )
+
+# --- Eval-pack class assignment (partition integrity) ------------------------
+
+EXPECTED_PACK_CLASSES: dict[str, frozenset[int]] = {
+    "clean": frozenset({6, 7}),
+    "aleatoric_like": frozenset({0, 1, 2, 3}),
+    "epistemic_like": frozenset({4, 5}),
+    "ood_like": frozenset({8, 9}),
+}
 
 
 def is_synthesis_profile(profile: str | None) -> bool:
@@ -251,6 +261,119 @@ def print_synthesis_task2(spearman_table: pd.DataFrame) -> None:
             )
 
 
+def _format_class_set(classes: set[int] | frozenset[int]) -> str:
+    ordered = sorted(int(c) for c in classes)
+    if len(ordered) > 1 and ordered == list(range(ordered[0], ordered[-1] + 1)):
+        return f"{ordered[0]}–{ordered[-1]}"
+    return ",".join(str(c) for c in ordered)
+
+
+def verify_eval_pack_class_assignments(df: pd.DataFrame) -> dict[str, Any]:
+    """
+    Check that each eval pack contains only classes from its region.
+
+    Returns per-group status, overall ``ok``, and ``noisy_region`` slice stats.
+    """
+    if df.empty or "group" not in df.columns or "clean_label" not in df.columns:
+        return {"ok": False, "groups": {}, "noisy_region": {}, "reason": "missing columns"}
+
+    labels = pd.to_numeric(df["clean_label"], errors="coerce")
+    groups: dict[str, dict[str, Any]] = {}
+    all_ok = True
+
+    for group_name, expected in EXPECTED_PACK_CLASSES.items():
+        sub = df.loc[df["group"] == group_name]
+        n = int(len(sub))
+        if n == 0:
+            groups[group_name] = {
+                "ok": False,
+                "n": 0,
+                "classes": set(),
+                "expected": set(expected),
+                "unexpected": set(),
+                "reason": "empty pack",
+            }
+            all_ok = False
+            continue
+        observed = set(int(c) for c in labels.loc[sub.index].dropna().unique())
+        unexpected = observed - set(expected)
+        missing_expected = set(expected) - observed
+        ok = len(unexpected) == 0
+        if not ok:
+            all_ok = False
+        groups[group_name] = {
+            "ok": ok,
+            "n": n,
+            "classes": observed,
+            "expected": set(expected),
+            "unexpected": unexpected,
+            "missing_expected": missing_expected,
+        }
+
+    noisy_mask = labels.isin(DEFAULT_NOISY_REGION_CLASSES)
+    noisy_df = df.loc[noisy_mask]
+    noisy_n = int(len(noisy_df))
+    non_alea = noisy_df.loc[noisy_df["group"] != "aleatoric_like"]
+    noisy_ok = noisy_n > 0 and len(non_alea) == 0
+    if noisy_n == 0:
+        noisy_ok = False
+        all_ok = False
+    elif len(non_alea) > 0:
+        all_ok = False
+
+    by_group = (
+        noisy_df.groupby("group").size().to_dict() if noisy_n else {}
+    )
+    return {
+        "ok": all_ok and noisy_ok,
+        "groups": groups,
+        "noisy_region": {
+            "ok": noisy_ok,
+            "n": noisy_n,
+            "by_group": by_group,
+            "non_aleatoric_n": int(len(non_alea)),
+        },
+    }
+
+
+def print_eval_pack_class_check(report: dict[str, Any], *, log: bool = True) -> bool:
+    """Log eval-pack class histogram; return whether all checks passed."""
+    if not log:
+        return bool(report.get("ok"))
+
+    print("\nEval pack class check:")
+    if report.get("reason"):
+        print(f"  FAIL  ({report['reason']})")
+        return False
+
+    for group_name in EXPECTED_PACK_CLASSES:
+        info = report.get("groups", {}).get(group_name, {})
+        if not info:
+            continue
+        status = "PASS" if info.get("ok") else "FAIL"
+        classes = info.get("classes") or set()
+        cls_s = _format_class_set(classes) if classes else "—"
+        line = f"  {group_name:16s}  {status:4s}  classes=[{cls_s}]  n={info.get('n', 0)}"
+        if info.get("unexpected"):
+            line += f"  unexpected=[{_format_class_set(info['unexpected'])}]"
+        print(line)
+
+    noisy = report.get("noisy_region", {})
+    n_noisy = int(noisy.get("n", 0))
+    if n_noisy:
+        status = "PASS" if noisy.get("ok") else "FAIL"
+        extra = ""
+        if int(noisy.get("non_aleatoric_n", 0)) > 0:
+            extra = f"  ({noisy['non_aleatoric_n']} non-aleatoric rows)"
+        print(
+            f"  noisy_region slice  {status:4s}  n={n_noisy}  "
+            f"(expected aleatoric_like only){extra}"
+        )
+    else:
+        print("  noisy_region slice  FAIL  n=0")
+    return bool(report.get("ok"))
+
+
 def print_synthesis_pack_accuracy(accuracy_table: pd.DataFrame) -> None:
     """Partition setup verification from tab:model-acc."""
     if accuracy_table.empty or "group" not in accuracy_table.columns:
@@ -330,6 +453,7 @@ def print_synthesis_step6_summary(
 
 
 __all__ = [
+    "EXPECTED_PACK_CLASSES",
     "ReportProfile",
     "SYNTHESIS_AUX_PAIRS",
     "SYNTHESIS_PAIR_LABELS",
@@ -340,6 +464,7 @@ __all__ = [
     "SYNTHESIS_TASK2_SLICE",
     "SYNTHESIS_TASK2_TARGETS",
     "is_synthesis_profile",
+    "print_eval_pack_class_check",
     "print_hi_pr_agreement",
     "print_synthesis_backend_coh",
     "print_synthesis_pack_accuracy",
@@ -349,4 +474,5 @@ __all__ = [
     "synthesis_contrast_cols",
     "synthesis_pairwise_pairs",
     "synthesis_plot_metrics",
+    "verify_eval_pack_class_assignments",
 ]

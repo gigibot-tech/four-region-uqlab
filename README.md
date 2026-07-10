@@ -1,5 +1,7 @@
 # Four-region benchmark
 
+> **Supervisor / paper review:** see [`script-version/`](script-version/) — four pipeline scripts (`train.py`, `attribution.py`, `metrics.py`, `evaluate.py`), README, and [`results.pdf`](script-version/results.pdf). That folder is self-contained for the agreed experiment.
+
 Self-contained four-region uncertainty benchmark with a **vendored** [`uqlab_core`](src/uqlab_core).
 
 ## Quick start

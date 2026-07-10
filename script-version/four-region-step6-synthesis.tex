@@ -1,0 +1,623 @@
+% Four-region Step 6 — synthesis report (Fashion + CIFAR)
+% Build: pdflatex four-region-step6-synthesis.tex
+%
+% Numbers from results/notebook_four_region_paper/{fashion_mlp,cifar_resnet}
+% Main tables: default runs (12 epochs, seed 42).
+% Follow-up: {fashion_mlp,cifar_resnet,cifar_dinov2}_stronger (24 epochs, LR 5e-4, seed 42).
+% Box plots (prefixed filenames): fashion_mlp_* / cifar_resnet_* under analysis/four_region_metrics/
+%   Main fig:headline-boxplots — fashion_mlp PR + cifar_resnet coherence_dualxda
+%   Appendix fig:width-appendix — CIFAR PR + Fashion MI (supplement to headline fig)
+
+\documentclass[10pt,twocolumn]{article}
+\usepackage[margin=0.75in]{geometry}
+\setlength{\columnsep}{0.25in}
+
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage[hidelinks]{hyperref}
+\usepackage{caption}
+\captionsetup[table]{position=above,skip=6pt,font=small,labelfont=bf,name=Tab.,labelsep=colon,singlelinecheck=false}
+\captionsetup[figure]{skip=6pt,font=small,labelfont=bf,name=Fig.,labelsep=colon,singlelinecheck=false}
+\setlength{\textfloatsep}{6pt plus 2pt minus 2pt}
+\setlength{\floatsep}{6pt plus 2pt minus 2pt}
+\renewcommand{\sectionautorefname}{§}
+\renewcommand{\subsectionautorefname}{§}
+\renewcommand{\tableautorefname}{Tab.}
+\renewcommand{\figureautorefname}{Fig.}
+\renewcommand{\equationautorefname}{Eq.}
+\renewcommand{\tablename}{Tab.}
+\renewcommand{\figurename}{Fig.}
+\newcommand{\cref}[1]{\autoref{#1}}
+\newcommand{\Cref}[1]{\autoref{#1}}
+
+\definecolor{marginal}{RGB}{200,120,0}
+\definecolor{passgreen}{RGB}{0,100,0}
+\definecolor{failred}{RGB}{180,0,0}
+\newcommand{\passcell}{\textcolor{passgreen}{PASS}}
+\newcommand{\failcell}{\textcolor{failred}{FAIL}}
+\newcommand{\margcell}{\textcolor{marginal}{MARGINAL}}
+\newcommand{\runseed}{42}
+\newcommand{\resroot}{\texttt{script-version/}\allowbreak\texttt{results/main/}}
+\newcommand{\respt}{\texttt{results.pt}}
+\newcommand{\metricsdir}{\texttt{analysis/}\allowbreak\texttt{four\_region\_metrics/}}
+
+\title{\textbf{Four-Region Step~6: Signal Analysis and Synthesis}\\
+\large Fashion-MNIST vs CIFAR-10 (\texttt{notebook\_four\_region\_paper})}
+\author{}
+\date{}
+
+\begin{document}
+\twocolumn[
+\maketitle
+\begin{abstract}
+We compare attribution diagnostics under an identical four-region \texttt{class\_regions} policy (\cref{tab:runs}; seed~\runseed).
+The \textbf{main contrast} is \texttt{fashion\_mlp} (pixel MLP on Fashion-MNIST) vs.\ \texttt{cifar\_resnet} (ResNet-18 on CIFAR-10); \texttt{*\_stronger} and \texttt{cifar\_dinov2\_stronger} runs are follow-up checks following the weaker results on CIFAR, not co-equal columns.
+Each eval image gets a data-attribution vector $\mathbf{T}_i$ from backend primitives (headline results below use DualXDA).
+Headline attribution-distribution signals are $H_i$ (attribution entropy) and $\mathrm{PR}_i$ (participation ratio), both from $|\mathbf{T}_i|$ over all training indices; structure is the top-$k{=}10$ score $C_i^{(k)}$ (\texttt{coherence\_dualxda}; $U_i^{\mathrm{coh}} = 1 - C_i^{(k)}$ in \texttt{inverse\_coherence\_dualxda}).
+Fashion-MNIST is the positive case: $H_i$, $\mathrm{PR}_i$, and $\mathrm{MI}_i$ separate noisy from undertrained-class packs (AUROC $\approx 0.66$ / $0.74$ for $\mathrm{PR}_i$ / $\mathrm{MI}_i$).
+CIFAR ResNet is the contrasting weaker case: weaker classifier (clean acc.\ $66.0\%$), near-flat pack gap ($-3.5$\,pp epis.$-$alea.), and modest $H_i$ / $\mathrm{PR}_i$ AUROC ($0.60$ / $0.61$) with coherence $C_i^{(k)}$ stronger ($0.76$).
+Longer ResNet training (\texttt{cifar\_resnet\_stronger}) widens the accuracy gap ($+10.5$\,pp) but does \emph{not} rescue other separation capabilities ($H_i$ / $\mathrm{PR}_i$ AUROC $0.48$ / $0.47$ and related metrics).
+DINOv2 (\texttt{cifar\_dinov2\_stronger}, clean acc.\ $88\%$) helps classification and metrics such as entropy $H_i$ somewhat ($0.62$) but remains far below Fashion on $\mathrm{PR}_i$ ($0.55$).
+The story is therefore Fashion vs.\ intrinsic CIFAR difficulty, with DINOv2 as partial mitigation rather than a full solution.
+\end{abstract}
+\vspace{0.5em}
+]
+
+%==============================================================================
+\section{Experiment configuration}
+\label{sec:config}
+%==============================================================================
+
+\noindent\textbf{Main runs} (12 epochs, seed~\runseed; columns \textbf{F}/\textbf{C}): \resroot\texttt{fashion\_mlp}, \resroot\texttt{cifar\_resnet}.
+\textbf{Follow-up checks} (24 epochs, LR $5{\times}10^{-4}$, \texttt{LEARNING\_MODE=stronger}): \texttt{*\_stronger} variants---\cref{tab:followup-acc} and \cref{tab:followup-auroc} only; backbone and schedule differ.
+Dropout $>0$ trains MC-dropout signals (\texttt{mutual\_info}, \texttt{expected\_entropy}); attribution primitives ($\mathbf{T}_i$, $H_i$, $\mathrm{PR}_i$) need no dropout at eval.
+
+\begin{table*}[t]
+\centering
+\caption{Experiment setup (seed~\runseed).
+\textbf{Shared policy:} four regions, $800$ held-out eval images ($200{\times}4$; \texttt{eval\_per\_group}$=200$).
+\textbf{Main comparison:} default runs only (columns \textbf{F} (Fashion) / \textbf{C} (CIFAR) below).}
+\label{tab:runs}
+\small
+\textit{Shared \texttt{class\_regions} (classes 0--9).}
+\vspace{0.25em}
+
+\begin{tabular}{@{}llllll@{}}
+\toprule
+Region & Classes & Uncertainty & Training stress & Eval \texttt{group} & $n$ \\
+\midrule
+Noisy   & 0--3 & Aleatoric  & 30\% label flips; all train rows kept & \texttt{aleatoric\_like}  & 200 \\
+Undertrained & 4--5 & Epistemic  & 10\% train rows only                 & \texttt{epistemic\_like} & 200 \\
+Clean   & 6--7 & n/a        & Full training                        & \texttt{clean}           & 200 \\
+OOD     & 8--9 & n/a        & 0\% training (withheld)              & \texttt{ood\_like}       & 200 \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.6em}
+\textit{What differs between main runs (same policy above).}
+\vspace{0.25em}
+
+\begin{tabular}{@{}lll@{}}
+\toprule
+ & \textbf{Fashion MLP} & \textbf{CIFAR ResNet} \\
+ & \texttt{fashion\_mlp} & \texttt{cifar\_resnet} \\
+\midrule
+Dataset & \texttt{fashion\_mnist} & \texttt{cifar10} \\
+Model & \texttt{pixel\_mlp}, $h{=}256$ & \texttt{resnet18\_mcdropout} \\
+Training & end-to-end & end-to-end \\
+Dropout & 0.3 & 0.2 \\
+Batch / epochs & 256 / 12 & 128 / 12 \\
+Attribution backends & DualXDA (default); Graddot, EK-FAC optional & DualXDA (default); Graddot, EK-FAC optional \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\noindent\footnotesize
+Unless noted, signal tables use columns \textbf{F}/\textbf{C} from \texttt{fashion\_mlp} and \texttt{cifar\_resnet}.
+\normalsize
+
+\medskip
+\noindent\textbf{Eval protocol.}
+Fixed held-out pool: four eval packs $\times$ $200$ images (\cref{tab:runs}).
+Abbreviations: \texttt{alea.}\,$=$ \texttt{aleatoric\_like} (classes 0--3, flip-stressed train), \texttt{epis.}\,$=$ \texttt{epistemic\_like} (4--5, sparse train), \texttt{clean} (6--7), \texttt{ood} (8--9).
+\textbf{Headline UQ axis} \texttt{noisy\_vs\_sparse}: rank \texttt{alea.} above \texttt{epis.}; pool AUROC $= P(s^{\mathrm{(ale)}} > s^{\mathrm{(epi)}})$ over random pairs ($0.5$ = chance).
+Partition tables (\cref{tab:model-acc}) score the \textbf{classifier}; signal tables score \textbf{UQ} on the same rows.
+
+%==============================================================================
+\section{Backend primitives}
+%==============================================================================
+
+Attribution is computed \textbf{once per eval image} (\cref{tab:runs}), one explanation row each.
+For eval image $i$ and training index $j \in \{1,\ldots,N\}$, backend $b$ outputs a signed influence $T_{ij}$: how much training point $j$ pushed the prediction for image $i$.
+Headline tables use DualXDA; optional backends in \cref{tab:backend-coh}.
+Stacking these entries yields one row per eval image, $\mathbf{T}_i \in \mathbb{R}^N$; scalars $H_i$, $\mathrm{PR}_i$, and \texttt{inverse\_coherence\_*} are \textbf{one score per eval row} in \texttt{per\_sample\_signals.csv}.
+Formulas are identical across backends; only $\mathbf{T}_i$ differs.
+
+\medskip
+\noindent
+\textbf{Two families}: \emph{distribution} metrics ($H_i$, $\mathrm{PR}_i$) read the full $|\mathbf{T}_i|$ (below); \emph{structure} metrics (\cref{sec:structure}) use only the top-$k{=}10$ slice.
+
+\subsection{Distribution family (full vector)}
+
+Let $a_j = |T_{ij}|$.
+Normalize the full influence vector into a probability histogram over all $N$ training indices:
+\begin{equation}
+  p_j = \frac{a_j}{\sum_{\ell=1}^{N} a_\ell},
+  \qquad
+  \sum_{j=1}^{N} p_j = 1.
+  \label{eq:attr-mass}
+\end{equation}
+
+\paragraph{Normalized Shannon entropy.}
+Registry id: \texttt{attribution\_entropy\_\{backend\}}.
+\begin{equation}
+  H_i = \frac{-\sum_{j=1}^{N} p_j \,\log\bigl(p_j + \varepsilon\bigr)}{\log N},
+  \qquad H_i \in [0, 1].
+  \label{eq:attr-entropy}
+\end{equation}
+High $H_i$: influence spread across many training points (diffuse attribution).
+Low $H_i$: a few indices dominate the mass distribution.
+
+\paragraph{Participation ratio.}
+Registry id: \texttt{attribution\_participation\_\{backend\}}.
+Normalized inverse Simpson index (effective number of contributors):
+\begin{equation}
+  \mathrm{PR}_i = \frac{\left(\sum_{j=1}^{N} a_j\right)^2}{N \sum_{j=1}^{N} a_j^2},
+  \qquad \mathrm{PR}_i \in [0, 1].
+  \label{eq:attr-pr}
+\end{equation}
+High $\mathrm{PR}_i$: many training samples participate comparably.
+Low $\mathrm{PR}_i$: mass concentrated on a small subset.
+
+\medskip
+\noindent
+Higher $H_i$ and $\mathrm{PR}_i$ both indicate broader support over the training set (\cref{eq:attr-entropy}--\cref{eq:attr-pr}).
+Whether they rank samples identically is checked in \cref{sec:h-pr}; pack AUROC in \cref{sec:pool-auroc}; graded severity within the noisy region in \cref{sec:graded-severity}.
+
+\medskip
+\noindent\textbf{Attribution backends.}
+Headline $H_i$/$\mathrm{PR}_i$ use DualXDA $\mathbf{T}_i$; GradDot and EK-FAC are optional at collect (\texttt{ENABLE\_GRADDOT}, \texttt{ENABLE\_EK\_FAC}).
+On the headline axis, full-vector width separates packs on Fashion; top-$k$ \texttt{inverse\_coherence} stays near chance for every backend tested (\cref{tab:backend-coh})---swapping the influence tracer does not rescue structure on \texttt{noisy\_vs\_sparse}.
+GradDot distribution columns appear in the assignment benchmark (\texttt{four\_region\_benchmark/}); default paper-flow CSVs export DualXDA width + EK-FAC structure.
+
+\begin{table}[H]
+\centering
+\caption{\texttt{noisy\_vs\_sparse} pool AUROC: \texttt{inverse\_coherence\_\{backend\}} ($U_i^{\mathrm{coh}}$ on DX).}
+\label{tab:backend-coh}
+\footnotesize
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Backend & Run & F & C \\
+\midrule
+DualXDA & \texttt{notebook\_four\_region\_paper} & 0.40 & 0.24 \\
+EK-FAC  & \texttt{notebook\_four\_region\_paper} & 0.41 & 0.50 \\
+GradDot & \texttt{four\_region\_benchmark/fashion\_mlp} & 0.47 & --- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%==============================================================================
+\section{Partition validation}
+\label{sec:partition}
+%==============================================================================
+
+\Cref{tab:model-acc} reports \textbf{classifier} accuracy on the eval pool (\cref{tab:runs}); it does not score UQ signals.
+Each cell compares $\hat{y}_i = \arg\max_c f(x_i)_c$ to \texttt{clean\_label} on that pack.
+
+\begin{equation}
+  \begin{aligned}
+    \mathrm{acc}_{\texttt{pack}}
+    &= \frac{1}{n_{\texttt{pack}}} \sum_{i \in \texttt{pack}}
+       \mathbf{1}\!\bigl[\hat{y}_i = y_i^{\mathrm{clean}}\bigr], \\
+    \hat{y}_i &= \arg\max\nolimits_c f(x_i)_c,
+    \quad n_{\texttt{pack}} = 200.
+  \end{aligned}
+  \label{eq:pack-acc}
+\end{equation}
+Flip noise affects which training rows the model saw; eval asks whether $\hat{y}_i$ matches the held-out image's true class (\texttt{clean\_label}, never the flipped training label).
+
+\begin{table}[t]
+\centering
+\caption{Classifier pack accuracy (\cref{eq:pack-acc}).
+Read the two contrast lines only---do not rank pack rows.}
+\label{tab:model-acc}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Pack & F (\%) & C (\%) \\
+\midrule
+\texttt{clean} & 83.5 & 66.0 \\
+\texttt{alea.} & 75.0 & 61.0 \\
+\texttt{epis.} & 92.0 & 57.5 \\
+\texttt{ood} & 0.0 & 2.5 \\
+\midrule
+\texttt{epis.}$-${}\texttt{alea.} (pp) & +17.0 & $-3.5$ \\
+\texttt{clean}$-${}\texttt{ood} (pp) & +83.5 & +63.5 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%==============================================================================
+\section{Attribution structure (top-$k$)}
+\label{sec:structure}
+%==============================================================================
+
+Structure signals compress $\mathbf{T}_i$ to the $k{=}10$ largest-magnitude supporters only (signed values retained).
+Let $\mathcal{I}_k(i)$ index those indices; write $u_j = T_{ij}$ for $j \in \mathcal{I}_k(i)$.
+\begin{equation}
+  M_i^{(k)} = \sum_{j \in \mathcal{I}_k(i)} |u_j|, \qquad
+  C_i^{(k)} = \frac{\left|\sum_{j \in \mathcal{I}_k(i)} u_j\right|}{M_i^{(k)} + \varepsilon},
+  \qquad
+  U_i^{\mathrm{coh}} = 1 - C_i^{(k)}.
+  \label{eq:coh-inv}
+\end{equation}
+Registry id \texttt{coherence\_\{backend\}} stores $C_i^{(k)}$ directly: higher $C_i^{(k)}$ means the top-$k$ supporters mostly \emph{align} (same sign), so their signed effects add up rather than cancel.
+\texttt{inverse\_coherence\_\{backend\}} stores $U_i^{\mathrm{coh}} = 1 - C_i^{(k)}$ (higher $U_i^{\mathrm{coh}}$ $=$ less top-$k$ alignment).
+
+\medskip
+\noindent\textbf{What top-$k$ alignment captures.}
+On the headline axis, \texttt{alea.} and \texttt{epis.} can show opposite structure patterns even when $H_i$ and $\mathrm{PR}_i$ move the other way (\cref{tab:means}).
+Axis-by-axis pool AUROC is in \cref{sec:pool-auroc} and \cref{sec:aux-axes}.
+
+\medskip
+\noindent\textbf{Pack-mean contrast on the headline axis.}
+For signal $s$, $\Delta s = \bar{s}_{\texttt{alea.}} - \bar{s}_{\texttt{epis.}}$ (\cref{tab:means}); $U_i^{\mathrm{coh}} = 1 - C_i^{(k)}$ inverts the sign of $C_i^{(k)}$.
+
+%==============================================================================
+\section{Signal evaluation}
+\label{sec:scores}
+\label{sec:eval}
+%==============================================================================
+
+Each eval image is one row in \texttt{per\_sample\_signals.csv} (\cref{tab:runs}); numbers come from DualXDA columns in \resroot\texttt{fashion\_mlp/} and \texttt{cifar\_resnet/} (preview \cref{tab:csv-preview}).
+We report pack means, $\rho(H_i,\mathrm{PR}_i)$, headline pool AUROC, graded severity, and auxiliary axes.
+
+\subsection{Group means: entropy and participation (\cref{tab:means})}
+\label{sec:group-means}
+
+\cref{tab:means} lists pack means; \cref{fig:headline-boxplots} shows distributions.
+Flip/sparse training stress widens Fashion width signals on \texttt{alea.} vs.\ \texttt{epis.}; CIFAR ResNet width means nearly overlap (\cref{tab:means}).
+
+\begin{table*}[t]
+\centering
+\caption{Mean headline signals by eval pack.
+$C_i^{(k)} =$ \texttt{coherence\_dualxda}; $\mathrm{MI}_i =$ \texttt{mutual\_info} (MC-dropout).
+$\Delta$ = \texttt{aleatoric\_like} $-$ \texttt{epistemic\_like}.}
+\label{tab:means}
+\scriptsize
+\begin{tabular}{@{}lrrrrrrrrrr@{}}
+\toprule
+ & \multicolumn{2}{c}{$H_i$} & \multicolumn{2}{c}{$\mathrm{PR}_i$} & \multicolumn{2}{c}{$C_i^{(k)}$} & \multicolumn{2}{c}{$\mathrm{MI}_i$} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}\cmidrule(lr){8-9}
+Eval pack & F & C & F & C & F & C & F & C \\
+\midrule
+\texttt{aleatoric\_like}  & 0.749 & 0.528 & 0.114 & 0.015 & 0.358 & 0.242 & 0.056 & 0.009 \\
+\texttt{epistemic\_like}  & 0.698 & 0.512 & 0.079 & 0.012 & 0.204 & 0.102 & 0.033 & 0.007 \\
+\texttt{clean}            & 0.703 & 0.511 & 0.082 & 0.012 & 0.117 & 0.196 & 0.036 & 0.005 \\
+\texttt{ood\_like}        & 0.688 & 0.527 & 0.072 & 0.015 & 0.268 & 0.287 & 0.130 & 0.009 \\
+\midrule
+$\Delta$ (aleatoric$-$undertrained) & +0.051 & +0.016 & +0.035 & +0.002 & +0.153 & +0.140 & +0.023 & +0.002 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure}[H]
+\centering
+\begin{minipage}[t]{0.48\linewidth}
+  \centering
+  \includegraphics[width=\linewidth]{latex/fashion_mlp_attribution_participation_dualxda_by_group.png}
+  \par\footnotesize Fashion: $\mathrm{PR}_i$ (AUROC $0.66$)
+\end{minipage}\hfill
+\begin{minipage}[t]{0.48\linewidth}
+  \centering
+  \includegraphics[width=\linewidth]{latex/cifar_resnet_coherence_dualxda_by_group.png}
+  \par\footnotesize CIFAR: $C_i^{(k)}$ (AUROC $0.76$)
+\end{minipage}
+
+\vspace{0.6em}
+
+\begin{minipage}[t]{0.48\linewidth}
+  \centering
+  \includegraphics[width=\linewidth]{latex/fashion_mlp_attribution_entropy_dualxda_by_group.png}
+  \par\footnotesize Fashion: $H_i$ (AUROC $0.62$)
+\end{minipage}\hfill
+\begin{minipage}[t]{0.48\linewidth}
+  \centering
+  \includegraphics[width=\linewidth]{latex/cifar_resnet_attribution_entropy_dualxda_by_group.png}
+  \par\footnotesize CIFAR: $H_i$ (AUROC $0.60$)
+\end{minipage}
+\caption{Headline Task~1 visuals (default \texttt{fashion\_mlp} / \texttt{cifar\_resnet}, seed~\runseed).
+Top row: Fashion $\mathrm{PR}_i$ and CIFAR $C_i^{(k)}$.
+Bottom row: $H_i$ on both datasets (near-chance $\mathrm{PR}_i$ / $H_i$ AUROC on CIFAR).
+For CIFAR $\mathrm{PR}_i$, see \cref{fig:width-appendix}.
+On these runs, $C_i^{(k)}$ is computed as $1 - U_i^{\mathrm{coh}}$ from stored \texttt{inverse\_coherence\_dualxda}.}
+\label{fig:headline-boxplots}
+\end{figure}
+
+\subsection{Do $H_i$ and $\mathrm{PR}_i$ rank the same? (\cref{tab:h-pr})}
+\label{sec:h-pr}
+
+$H_i$ and $\mathrm{PR}_i$ read the same $|\mathbf{T}_i|$ mass (\cref{eq:attr-mass}--\cref{eq:attr-pr}) and almost always order eval rows identically (\cref{tab:h-pr}); pool AUROC can still prefer $\mathrm{MI}_i$ or $C_i^{(k)}$ (\cref{tab:pool-auroc}).
+
+\begin{table}[H]
+\centering
+\caption{Spearman agreement between $H_i$ and $\mathrm{PR}_i$ (DualXDA, $n{=}800$).}
+\label{tab:h-pr}
+\small
+\begin{tabular}{@{}lrr@{}}
+\toprule
+ & Fashion & CIFAR \\
+\midrule
+$\rho(H_i,\mathrm{PR}_i)$ & 0.97 & 0.99 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Pool AUROC (\cref{tab:pool-auroc})}
+\label{sec:pool-auroc}
+
+\cref{tab:pool-auroc} reports headline-axis pool AUROC (\texttt{noisy\_vs\_sparse}; \cref{tab:runs}).
+On Fashion, $\mathrm{MI}_i$ leads ($0.74$), then $\mathrm{PR}_i$ ($0.66$); on CIFAR, $C_i^{(k)}$ leads ($0.76$) while $H_i/\mathrm{PR}_i$ are modest ($0.60$ / $0.61$).
+
+\begin{table}[H]
+\centering
+\caption{Pool AUROC on \texttt{noisy\_vs\_sparse} (headline axis).
+Rank \texttt{alea.} vs.\ \texttt{epis.}; $0.5$ = chance.
+$C_i^{(k)}$ from \texttt{coherence\_dualxda}; $U_i^{\mathrm{coh}} = 1 - C_i^{(k)}$.}
+\label{tab:pool-auroc}
+\small
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Signal & Fashion & CIFAR \\
+\midrule
+$\mathrm{PR}_i$ & 0.658 & 0.606 \\
+$H_i$ & 0.623 & 0.603 \\
+$\mathrm{MI}_i$ & \textbf{0.738} & 0.597 \\
+$C_i^{(k)}$ (\texttt{coherence\_dualxda}) & 0.605 & \textbf{0.758} \\
+$U_i^{\mathrm{coh}}$ (\texttt{inverse\_coherence\_dualxda}) & 0.395 & 0.242 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Graded severity within noisy classes}
+\label{sec:graded-severity}
+\label{sec:outlook}
+
+Pool AUROC (\cref{sec:pool-auroc}) compares whole packs.
+A second check asks whether signals track \emph{how much} each image was exposed to label noise, within classes 0--3 only.
+Restrict to the \texttt{noisy\_region} slice: \texttt{aleatoric\_like} eval rows with \texttt{clean\_label} $\in \{0,1,2,3\}$ ($n{=}200$ per dataset; eval pack check must \textbf{PASS}).
+For each eval image $i$, take the top-$k{=}10$ positive DualXDA supporters $\mathcal{I}_k(i)$ (\cref{sec:structure}) and read their training labels and flip flags from \texttt{training\_data.csv}.
+Registry columns \texttt{label\_disagreement} and \texttt{noisy\_support\_ratio} store:
+\begin{equation}
+  \begin{aligned}
+    d_i &= H_{\mathrm{norm}}\!\bigl(\{\mathrm{label}_j : j \in \mathcal{I}_k(i)\}\bigr), \\
+    r_i &= \frac{1}{k}\sum_{j \in \mathcal{I}_k(i)}
+      \mathbf{1}[\text{training row } j \text{ has a flipped label}],
+  \end{aligned}
+  \label{eq:graded-targets}
+\end{equation}
+where $H_{\mathrm{norm}}$ is label-count entropy normalized to $[0,1]$ over $10$ classes ($0$ = all supporters share one class; $1$ = maximally mixed).
+High $d_i$ means conflicting supporter classes; high $r_i$ means more top influencers came from the 30\% flip cohort.
+Report Spearman $\rho$ between $H_i$ or $\mathrm{PR}_i$ and these targets (not pool AUROC).
+
+\medskip
+\noindent\textbf{Results.}
+Fashion: $\rho(H_i, d_i) = +0.77$; $\rho(\mathrm{PR}_i, r_i) = -0.81$.
+CIFAR: $+0.26$ / $-0.09$ (weak; $|\rho| \gtrsim 0.7$ = strong on \texttt{noisy\_region}).
+
+%==============================================================================
+\section{Other pool axes (auxiliary contrasts)}
+\label{sec:aux-axes}
+%==============================================================================
+
+Other pairwise contrasts on the same eval pool; full table \metricsdir\texttt{signal\_group\_confusion.csv}.
+\cref{tab:aux-contrasts} lists axes where $H_i/\mathrm{PR}_i$ stay flat on CIFAR; \texttt{expected\_entropy} is the predictive fallback on the headline axis.
+
+\begin{table}[H]
+\centering
+\caption{Auxiliary pool contrasts (default runs).
+Each row: axis (positive vs.\ negative pack), signal, pool AUROC.
+\texttt{sparse\_minus\_ood}: \texttt{epis.} (4--5) vs.\ \texttt{ood} (8--9).
+\texttt{clean\_minus\_ood}: \texttt{clean} (6--7) vs.\ \texttt{ood}.
+F/C = \texttt{fashion\_mlp} / \texttt{cifar\_resnet}.}
+\label{tab:aux-contrasts}
+\footnotesize
+\begin{tabular}{@{}llrr@{}}
+\toprule
+Axis & Signal & F & C \\
+\midrule
+\texttt{noisy\_vs\_sparse} & \texttt{expected\_entropy} & 0.91 & 0.58 \\
+\texttt{sparse\_minus\_ood} & \texttt{inverse\_coherence\_dualxda} & 0.55 & \textbf{0.81} \\
+\texttt{clean\_minus\_ood} & $\mathrm{PR}_i$ & 0.65 & 0.27 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% Main body ends at §7; CIFAR follow-ups are Appendix~\ref{sec:cross-dataset}.
+\setcounter{section}{6}
+\section{Synthesis: separating aleatoric and epistemic uncertainty}
+\label{sec:synthesis}
+%==============================================================================
+
+Fashion separates headline packs on width and graded severity (\cref{tab:pool-auroc}, \cref{sec:graded-severity}); CIFAR ResNet width stays near chance while $\mathrm{MI}_i$, $C_i^{(k)}$, and auxiliary axes recover signal (\cref{tab:aux-contrasts}).
+Longer ResNet training and DINOv2 partially mitigate (\cref{tab:followup-acc} and \cref{tab:followup-auroc}) but do not close the Fashion gap.
+Open: default \texttt{cifar\_dinov2} at 12 epochs; four-region noise/undertraining sweeps (\cref{sec:sweeps}).
+
+%==============================================================================
+\appendix
+\section{CIFAR follow-up runs}
+\label{sec:cross-dataset}
+%==============================================================================
+
+\cref{sec:synthesis} singles out default \texttt{cifar\_resnet} (CIFAR columns of \cref{tab:pool-auroc} and \cref{tab:model-acc}).
+Same eval packs (\cref{tab:runs}); only the CIFAR classifier changes (ResNet 12 ep., ResNet+ 24 ep., DINOv2+).
+
+\medskip
+\noindent\textbf{Two replays.}
+\cref{tab:followup-acc} = partition validation (\cref{eq:pack-acc}); \cref{tab:followup-auroc} = headline pool AUROC.
+Run keys: ResNet / ResNet+ / DINOv2+ = \texttt{cifar\_resnet} / \texttt{cifar\_resnet\_stronger} / \texttt{cifar\_dinov2\_stronger}.
+
+\begin{table}[t]
+\centering
+\caption{CIFAR partition validation for follow-up runs (subset of \cref{tab:model-acc}).}
+\label{tab:followup-acc}
+\footnotesize
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Run & clean (\%) & epis.$-$alea. (pp) \\
+\midrule
+ResNet & 66.0 & $-3.5$ \\
+ResNet+ & 57.5 & +10.5 \\
+DINOv2+ & 88.0 & +3.5 \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.15em}
+{\scriptsize
+\textit{clean}: \texttt{clean}-pack accuracy on held-out classes 6--7 (full-training region).
+\textit{epis.$-$alea.}: \texttt{epis.} minus \texttt{alea.} pack accuracy (pp); same contrast row as \cref{tab:model-acc}, used in \cref{sec:partition} to check that undertrained-class images are not far easier than flip-noisy ones.}
+\end{table}
+
+\begin{table}[t]
+\centering
+\caption{CIFAR UQ follow-up: headline pool AUROC (\texttt{noisy\_vs\_sparse}; replay of \cref{tab:pool-auroc}, C column).
+$0.5$ = chance; $U_i^{\mathrm{coh}} = 1 - C_i^{(k)}$.}
+\label{tab:followup-auroc}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Run & $\mathrm{PR}_i$ & $H_i$ & $\mathrm{MI}_i$ & $C_i^{(k)}$ & $U_i^{\mathrm{coh}}$ \\
+\midrule
+ResNet & 0.61 & 0.60 & 0.60 & 0.76 & 0.24 \\
+ResNet+ & 0.48 & 0.48 & 0.57 & 0.47 & 0.53 \\
+DINOv2+ & 0.65 & 0.67 & 0.71 & 0.23 & 0.77 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\begin{minipage}[t]{0.48\linewidth}
+  \centering
+  \includegraphics[width=\linewidth]{latex/cifar_resnet_attribution_participation_dualxda_by_group.png}
+  \par\footnotesize CIFAR: $\mathrm{PR}_i$ (AUROC $0.61$)
+\end{minipage}\hfill
+\begin{minipage}[t]{0.48\linewidth}
+  \centering
+  \includegraphics[width=\linewidth]{latex/fashion_mlp_mutual_info_by_group.png}
+  \par\footnotesize Fashion: $\mathrm{MI}_i$ (AUROC \textbf{0.74})
+\end{minipage}
+\caption{Width-signal supplement (\cref{fig:headline-boxplots} has best headline picks per dataset).
+CIFAR width collapse; Fashion $\mathrm{MI}_i$ beats $\mathrm{PR}_i$ on the headline axis.}
+\label{fig:width-appendix}
+\end{figure}
+
+\section{Retrospective hypotheses (H1--H7; \cref{tab:summary})}
+%==============================================================================
+
+\footnotesize
+Thresholds fixed a priori. Verdicts: \passcell\ / \margcell\ / \failcell.
+Pool contrasts use AUROC; graded severity uses Spearman on $d_i$ / $r_i$ (\cref{eq:graded-targets}; H7).
+H4--H5 are \textbf{partition setup checks} (classifier accuracy from \texttt{results.pt}), not UQ signals.
+Full per-hypothesis tables: \texttt{four-region-step6-dual.tex}.
+
+\begin{table}[H]
+\centering
+\caption{Hypothesis summary (F = Fashion, C = CIFAR).}
+\label{tab:summary}
+\scriptsize
+\setlength{\tabcolsep}{2pt}
+\begin{tabular}{@{}cllrr@{}}
+\toprule
+ID & Signal & Criterion & F & C \\
+\midrule
+H1 & $\mathrm{PR}_i$ & \texttt{noisy\_vs\_sparse} AUROC $>0.55$ & 0.66 & 0.61 \\
+H2 & $\mathrm{PR}_i -$ inv.\ coh. & AUROC gap $>0$ & +0.26 & +0.36 \\
+H3 & $\Delta H$ aleatoric$-$undertrained & mean $>0$ & +0.05 & +0.02 \\
+H4 & Classifier acc. & epistemic$-$aleatoric pp $\geq 0$ & +17 & $-4$ \\
+H5 & Classifier acc. & \texttt{ood\_like} $<5\%$ & 0\% & 3\% \\
+H6 & $\mathrm{PR}_i$ & \texttt{clean\_minus\_ood} AUROC $>0.65$ & 0.65 & 0.27 \\
+H7 & $H_i \times d_i$ & $|\rho|>0.3$ on \texttt{noisy\_region} & +0.77 & +0.26 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\noindent\textit{Note.}
+We omit median-threshold pool assignment (former H8): at AUROC $\approx 0.66$ (Fashion $\mathrm{PR}$), hard assignment at the pooled median remains near 54\%, too weak to report as a success criterion.
+\normalsize
+
+%==============================================================================
+\section{Validation sweeps}
+\label{sec:sweeps}
+%==============================================================================
+
+\noindent
+Step~6 is one four-region point (\cref{tab:pool-auroc}); legacy sweeps vary global noise or under-train (\texttt{results/notebook\_cifar10\_paper/}, \texttt{results/validation/}).
+\cref{tab:notebook-sweeps} reports \textbf{one-vs-rest (OVR) AUROC} per eval pack from \texttt{summary.md}---not Step~6 pairwise pool AUROC on \texttt{noisy\_vs\_sparse}.
+
+\medskip
+\noindent\textbf{Takeaways} (\texttt{dinov2\_mlp} subset):
+\begin{itemize}
+  \item \textbf{Under-train $\downarrow$ (lead example):} \texttt{mutual\_info} epistemic OVR peaks at 10 samples/class ($0.84$), then weakens ($0.67$ at 50/cl, $0.62$ at 90/cl); epistemic axis tracks monotonically. Aleatoric OVR is not reported at 10/cl (eval \texttt{aleatoric\_like} pack empty).
+  \item \textbf{Sweep design (not full orthogonality):} \texttt{dataset\_size} fixes \textbf{0\%} label noise (\texttt{aleatoric\_noise\_percentage}$=0$) and builds no \texttt{aleatoric\_like} eval pack, so aleatoric OVR is \texttt{n/a}. \texttt{label\_noise} fixes under-train at 20/cl and varies noise (10--90\%). On the noise grid, \texttt{mutual\_info} epistemic OVR falls ($0.76/0.66/0.45$) while \texttt{inverse\_coherence\_dualxda} epistemic OVR stays weak and noisy ($0.20/0.12/0.44$)---the two sweeps isolate different eval arms by construction, but OVR curves are not cleanly decoupled stress axes.
+  \item \textbf{Open:} four-region noise/undertraining grids on Fashion + CIFAR (extend \cref{tab:means}).
+\end{itemize}
+
+\begin{table}[H]
+\centering
+\caption{Notebook sweep one-vs-rest (OVR) AUROC per signal and eval pack (\texttt{dinov2\_mlp}).}
+\label{tab:notebook-sweeps}
+\footnotesize
+\begin{tabular}{@{}llrr@{}}
+\toprule
+Sweep & Point & $\mathrm{MI}$ epi OVR & inv.\ coh.\ alea OVR \\
+\midrule
+\texttt{label\_noise} & 10 / 50 / 90\% & 0.76 / 0.66 / 0.45 & 0.63 / 0.69 / 0.56 \\
+\texttt{dataset\_size} & 10 / 50 / 90/cl & 0.84 / 0.67 / 0.62 & n/a \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{latex/paper_plot.png}
+\caption{Notebook campaign (\texttt{paper\_plot.png}): accuracy + mean aleatoric/epistemic uncertainty vs.\ swept parameter.}
+\label{fig:paper-sweep-plot}
+\end{figure}
+
+%==============================================================================
+\section{Future directions}
+\label{sec:future}
+%==============================================================================
+
+\noindent
+Runs under \texttt{results/notebook\_four\_region\_paper/} export \texttt{per\_sample\_signals.csv} and \texttt{analysis/four\_region\_metrics/} CSVs (\texttt{signal\_group\_confusion.csv}, etc.).
+
+\subsection{Example CSV rows}
+\label{sec:csv-preview}
+
+\begin{table}[H]
+\centering
+\caption{Sample \texttt{per\_sample\_signals.csv} rows (\texttt{fashion\_mlp}, seed~\runseed).}
+\label{tab:csv-preview}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Pack & lbl & $\mathrm{PR}_i$ & $H_i$ & $\mathrm{MI}_i$ & $U_i^{\mathrm{coh}}$ \\
+\midrule
+\texttt{alea.} & 2 & 0.133 & 0.768 & 0.051 & 0.783 \\
+\texttt{epis.} & 5 & 0.038 & 0.635 & 0.000 & 0.383 \\
+\texttt{clean} & 7 & 0.035 & 0.637 & 0.000 & 0.986 \\
+\texttt{ood} & 9 & 0.038 & 0.634 & 0.007 & 0.706 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\end{document}

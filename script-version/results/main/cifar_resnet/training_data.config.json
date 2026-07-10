@@ -1,0 +1,107 @@
+{
+  "seed": 42,
+  "device": "auto",
+  "data": {
+    "dataset_name": "cifar10",
+    "noise_type": "clean_label",
+    "partition_mode": "four_region",
+    "class_regions": {
+      "noisy": {
+        "classes": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "label_flip_pct": 30.0,
+        "train_fraction": 1.0
+      },
+      "sparse": {
+        "classes": [
+          4,
+          5
+        ],
+        "train_fraction": 0.1
+      },
+      "clean": {
+        "classes": [
+          6,
+          7
+        ],
+        "train_fraction": 1.0
+      },
+      "ood": {
+        "classes": [
+          8,
+          9
+        ],
+        "train_fraction": 0.0
+      }
+    },
+    "under_supported_classes": [
+      4,
+      5
+    ],
+    "under_train_per_class": 10,
+    "regular_train_per_class": 500,
+    "aleatoric_noise_percentage": 0.0,
+    "per_class_config": null,
+    "eval_per_group": 200
+  },
+  "model": {
+    "architecture": "resnet18",
+    "training_scope": "full",
+    "training_mode": "end_to_end",
+    "dinov2_model": "small",
+    "hidden_dim": 256,
+    "dropout": 0.2,
+    "use_untrained_resnet": false,
+    "checkpoint_path": null,
+    "num_conv_layers": 3,
+    "conv_channels": [
+      32,
+      64,
+      64
+    ]
+  },
+  "training": {
+    "epochs": 12,
+    "learning_rate": 0.001,
+    "weight_decay": 0.0001,
+    "train_batch_size": 128,
+    "feature_batch_size": 64
+  },
+  "evaluation": {
+    "mc_passes": 10,
+    "top_k": 10,
+    "attribution_method": "dualxda",
+    "attribution_backends": [
+      "dualxda"
+    ],
+    "signals": {
+      "predictive": [
+        "expected_entropy",
+        "mutual_info"
+      ],
+      "logit": [
+        "inverse_logit_magnitude"
+      ],
+      "attribution": [
+        "coherence_dualxda",
+        "inverse_coherence_dualxda",
+        "inverse_mass_dualxda",
+        "inverse_dominance_dualxda",
+        "attribution_entropy_dualxda",
+        "attribution_participation_dualxda",
+        "attribution_signed_split_dualxda",
+        "attribution_variance_dualxda"
+      ]
+    }
+  },
+  "paths": {
+    "data_root": "data/cifar10",
+    "cifar10n_root": "data/cifar10",
+    "results_base_dir": "results",
+    "feature_cache_dir": "cache/fast_uncertainty_classification/features"
+  }
+}

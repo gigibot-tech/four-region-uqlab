@@ -1,0 +1,5 @@
+group,n,n_expected,correct,incorrect,accuracy
+clean,200,200,167,33,0.835
+aleatoric_like,200,200,150,50,0.75
+epistemic_like,200,200,184,16,0.92
+ood_like,200,200,0,200,0.0
