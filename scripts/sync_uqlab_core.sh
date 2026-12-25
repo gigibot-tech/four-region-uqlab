@@ -16,3 +16,14 @@ rsync -a --delete \
   "$SRC/" "$DEST/"
 
 echo "Synced uqlab_core → $DEST"
+
+# four-region-benchmark: repo root has a pointer AGENTS.md, not full uqlab-streamlit doc
+README="$DEST/README.md"
+AGENTS="$DEST/AGENTS.md"
+if [[ -f "$README" ]]; then
+  perl -i -pe 's|\(and repo root \[\`../../AGENTS\.md\`\]\(../../AGENTS\.md\)\)\.|. Repo pointer: [`../../AGENTS.md`](../../AGENTS.md). Full UQLab lab: [`../../../uqlab-streamlit/AGENTS.md`](../../../uqlab-streamlit/AGENTS.md).|' "$README"
+fi
+if [[ -f "$AGENTS" ]]; then
+  perl -i -pe 's|<!-- Primary agent focus for notebook and assignment work\. Parent: ../../AGENTS\.md -->|<!-- Primary agent focus for notebook and assignment work. Repo pointer: ../../AGENTS.md → uqlab-streamlit/AGENTS.md -->|' "$AGENTS"
+  perl -i -pe 's|See \[\`notebooks/AGENTS\.md\`\]\(../../notebooks/AGENTS\.md\)\.|See [`notebooks/AGENTS.md`](../../notebooks/AGENTS.md) (→ [`uqlab-streamlit/notebooks/AGENTS.md`](../../../uqlab-streamlit/notebooks/AGENTS.md)).|' "$AGENTS"
+fi

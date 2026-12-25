@@ -1,0 +1,176 @@
+% Project exposé / proposal
+% Build: pdflatex ood-feature-detection-proposal.tex
+
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage[hidelinks]{hyperref}
+
+\title{Detecting Out-of-Distribution Features in Input Data:\\
+A Project Expos\'e and Proposal}
+\author{}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+This project will develop and implement novel techniques to detect
+out-of-distribution (OOD) \emph{features} in the input of a deep neural
+network, rather than only marking entire samples as OOD.
+The work builds on the UNIML group's agenda of giving explainable AI a
+well-defined problem, a benchmark, and a performance metric.
+A completed four-region study on Fashion-MNIST and CIFAR-10 showed that
+sample-level attribution summaries can separate some uncertainty types on
+an easy dataset, but they collapse on a harder one.
+That result motivates a shift from scoring whole images to isolating the
+individual input features that fall outside the training distribution.
+Existing synthetic non-linear classification problems from the group will
+be used and extended to benchmark the proposed methods.
+\end{abstract}
+
+\section{Short description}
+
+This project will develop and implement novel techniques to detect
+out-of-distribution features in the input data.
+
+\section{Background}
+
+Machine learning and artificial intelligence methods are increasingly used
+in sensitive applications.
+As a result, there is a growing need for such methods to be interpretable
+to humans, and this need has led to the field of explainable AI (XAI).
+
+Most XAI methods do not address a well-defined problem.
+They are therefore difficult to benchmark, and it is often unclear what
+``a good explanation'' would mean in quantitative terms.
+The UNIML group has started to provide problem definitions, benchmarks,
+and performance metrics for assessing explanation performance.
+
+This project continues that line of work.
+It will propose novel techniques to derive OOD features for deep neural
+networks.
+In particular, the aim is to detect single features that are
+out-of-distribution, as opposed to declaring a whole sample to be OOD.
+Existing synthetic non-linear classification problems from the group will
+be used and extended to benchmark the proposed approach.
+
+\section{Why sample-level OOD is not enough}
+
+A standard OOD detector answers a sample-level question: is this input
+unlike the training data?
+That answer is useful, but it is coarse.
+In many practical failures only part of the input is alien---a spurious
+texture, a corrupted channel, or a feature that never appeared in
+training---while the rest of the sample remains in distribution.
+
+An explanation that only flags the whole image cannot tell a user
+\emph{which} coordinates or concepts caused the decision to leave the
+support of the training set.
+The scientific target of this project is therefore feature-level OOD:
+identify the coordinates, or the learned factors, that do not belong to
+the training distribution.
+
+\section{What the four-region study already showed}
+
+A completed four-region experiment compared two datasets under the same
+class-partition policy.
+Training classes were split into four regions: noisy labels (aleatoric
+stress), undertrained classes (epistemic stress), clean in-distribution
+classes, and withheld classes used as a sample-level OOD pack.
+Each evaluation image received a data-attribution vector that scores how
+much every training point influenced the prediction.
+Those vectors were then summarized by entropy, participation ratio, and
+top-$k$ coherence, and they were compared with Monte-Carlo dropout
+mutual information.
+
+On Fashion-MNIST with a pixel multilayer perceptron, several of these
+summaries separated noisy-label images from undertrained-class images
+above chance.
+Participation ratio and mutual information were the strongest width
+signals on that dataset.
+On CIFAR-10 with a ResNet-18, the same summaries were much weaker.
+Classifier accuracy on clean classes was lower, the gap between noisy
+and undertrained packs almost disappeared, and entropy and participation
+ratio stayed near chance.
+Longer ResNet training improved the accuracy gap but did not restore
+those attribution-width signals.
+A stronger DINOv2 backbone improved classification and helped entropy
+somewhat, but it still did not match the Fashion-MNIST separation on
+participation ratio.
+
+The four-region study therefore supports two conclusions that matter for
+this proposal.
+First, explanation performance is a well-defined ranking problem once
+the evaluation packs and the scoring rule are fixed.
+Second, compressing an attribution vector into one number per image is
+often too coarse once the data become intrinsically difficult.
+That is exactly the limitation that feature-level OOD detection is meant
+to remove.
+
+\section{Proposed approach}
+
+The project will treat feature-level OOD as an explanation-performance
+problem in the UNIML sense.
+A method must name the input coordinates, or the internal factors, that
+are OOD, and it will be scored against a ground-truth mask of those
+features.
+
+The planned steps are as follows.
+
+\paragraph{Problem definition.}
+Formalize feature-level OOD as a localization task.
+For each evaluation input, the method returns a score per feature.
+Performance is measured by how well those scores recover the features
+that were actually altered, withheld, or drawn from a different
+generating process.
+
+\paragraph{Synthetic benchmark.}
+Start from the group's existing synthetic non-linear classification
+problems, where the relevant and irrelevant coordinates are known.
+Extend those problems so that only a subset of features is shifted,
+noised, or replaced, while the remaining features stay in distribution.
+This gives a clean ground truth that natural-image datasets do not
+provide.
+
+\paragraph{Method.}
+Develop detectors that use data attribution, representation geometry, or
+both.
+The four-region pipeline already produces a signed influence of each
+training point on each evaluation prediction.
+The new methods will read structure \emph{inside} that influence, or
+inside the input coordinates that carry it, instead of collapsing the
+whole vector into a single uncertainty score.
+The aim is to mark the OOD coordinates, not only the OOD sample.
+
+\paragraph{Transfer check.}
+After the synthetic benchmark is in place, apply the same detectors to
+controlled corruptions of Fashion-MNIST and CIFAR-10.
+Those datasets remain useful as a stress test, but they are not the
+primary source of ground truth.
+
+\section{Relation to the four-region setup}
+
+The four-region partition remains a useful \emph{sample}-level control.
+It can still ask whether a detector confuses label noise, missing
+classes, and withheld classes.
+It is not, however, a feature-level benchmark, because every pixel of an
+OOD image is treated as equally OOD.
+
+This project therefore keeps the four-region protocol as a secondary
+check and puts the main evaluation on synthetic tasks where individual
+features can be declared in-distribution or out-of-distribution by
+construction.
+
+\section{Expected outcome}
+
+The project should deliver three things: a precise definition of
+feature-level OOD detection, a synthetic benchmark with known OOD
+coordinates, and at least one method that recovers those coordinates
+better than sample-level baselines.
+If successful, the result is an XAI technique that can be benchmarked,
+because both the problem and the performance metric are stated in
+advance.
+
+\end{document}

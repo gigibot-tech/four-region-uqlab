@@ -16,27 +16,49 @@ Ten classes are split into four regions (seed **42**, **200** eval images per re
 | OOD | 8–9 | No training (withheld) | `ood_like` | Out-of-distribution |
 
 **Main runs:** `fashion_mlp` (pixel MLP, 12 epochs) and `cifar_resnet` (ResNet-18, 12 epochs).  
+Use `--learning-mode stronger` for 24 epochs @ `5e-4` (notebook `LEARNING_MODE="stronger"`). Batch size comes from each YAML (Fashion 256, CIFAR 128).  
 **Attribution:** DualXDA influence matrix → distribution signals \(H_i\) (attribution entropy), \(\mathrm{PR}_i\) (participation ratio), \(C_i^{(k)}\) (coherence, top-\(k{=}10\)).
 
-## Reproduce
+**Predictive (MC dropout):** \(H_{\mathrm{tot}} = H_{\mathrm{alea}} + I_{\mathrm{epi}}\) where `expected_entropy` = aleatoric and `mutual_info` = epistemic (see `results.pdf` §MC-dropout and Appendix A).
+
+## Setup
 
 From this directory (`script-version/`):
 
 ```bash
-# Fashion-MNIST
-python3 train.py --dataset fashion_mnist --run-name fashion_mlp
-python3 attribution.py --run-dir results/main/fashion_mlp
-python3 metrics.py --run-dir results/main/fashion_mlp
-python3 evaluate.py --run-dir results/main/fashion_mlp
-
-# CIFAR-10
-python3 train.py --dataset cifar10 --run-name cifar_resnet
-python3 attribution.py --run-dir results/main/cifar_resnet
-python3 metrics.py --run-dir results/main/cifar_resnet
-python3 evaluate.py --run-dir results/main/cifar_resnet
+uv sync
 ```
 
-Requires Python 3.10+, PyTorch, and dependencies from the parent repo (`pip install -e ..` or `PYTHONPATH=../src`). Dataset configs live in `../configs/experiment/`.
+This creates `.venv/` and installs PyTorch plus vendored [`uqlab-core`](../src/uqlab_core/) (editable). Python **3.11–3.13** required.
+
+Run scripts with `uv run python …` (or `source .venv/bin/activate` then `python`).
+
+## Reproduce
+
+```bash
+# Fashion-MNIST
+uv run python train.py --dataset fashion_mnist --run-name fashion_mlp
+uv run python attribution.py --run-dir results/main/fashion_mlp
+uv run python metrics.py --run-dir results/main/fashion_mlp
+uv run python evaluate.py --run-dir results/main/fashion_mlp
+
+# CIFAR-10
+uv run python train.py --dataset cifar10 --run-name cifar_resnet
+uv run python attribution.py --run-dir results/main/cifar_resnet
+uv run python metrics.py --run-dir results/main/cifar_resnet
+uv run python evaluate.py --run-dir results/main/cifar_resnet
+```
+
+Dataset configs: [`../configs/experiment/`](../configs/experiment/). Pre-bundled outputs are under [`results/main/`](results/main/) if you skip training.
+
+## Reproduce (without uv)
+
+```bash
+cd ..
+uv sync   # or: pip install -e src/uqlab_core
+cd script-version
+PYTHONPATH=../src uv run python train.py --dataset fashion_mnist
+```
 
 ## Scripts
 

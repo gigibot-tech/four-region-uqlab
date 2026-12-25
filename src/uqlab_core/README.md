@@ -1,6 +1,6 @@
 # uqlab_core — start here
 
-**AI agents:** read [`AGENTS.md`](AGENTS.md) in this directory (and repo root [`../../AGENTS.md`](../../AGENTS.md)).
+**AI agents:** read [`AGENTS.md`](AGENTS.md) in this directory. Repo pointer: [`../../AGENTS.md`](../../AGENTS.md). Full UQLab lab: [`../../../uqlab-streamlit/AGENTS.md`](../../../uqlab-streamlit/AGENTS.md).
 
 Minimal uncertainty-quantification pipeline for notebooks and assignments.
 

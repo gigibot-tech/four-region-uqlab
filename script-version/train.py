@@ -19,6 +19,10 @@ from uqlab_core.data.datasets.registry import load_classification_dataset
 from uqlab_core.data.splits.four_region import DEFAULT_FOUR_REGION_PRESET
 from uqlab_core.models.training import train_classifier
 from uqlab_core.runner.config import extract_run_config
+from uqlab_core.runner.notebook_run import (
+    apply_four_region_learning_mode,
+    four_region_run_subdir,
+)
 from uqlab_core.run_artifacts import save_run_checkpoint
 from uqlab_core.shared.config.classification import ExperimentConfig
 from uqlab_core.shared.utils.classification import auto_device, set_seed
@@ -36,10 +40,16 @@ def main() -> None:
     parser.add_argument("--config", type=Path, default=None, help="YAML config override")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--run-dir", type=Path, default=None, help="Output directory")
+    parser.add_argument(
+        "--learning-mode",
+        choices=("default", "stronger"),
+        default="default",
+        help='stronger: 24 epochs @ 5e-4 (matches notebook LEARNING_MODE="stronger")',
+    )
     args = parser.parse_args()
 
     rel_config, default_name = PRESETS[args.dataset]
-    run_name = args.run_name or default_name
+    run_name = args.run_name or four_region_run_subdir(default_name, args.learning_mode)
     config_path = (args.config or REPO_ROOT / rel_config).resolve()
     if not config_path.is_file():
         raise FileNotFoundError(config_path)
@@ -53,9 +63,16 @@ def main() -> None:
     cfg = ExperimentConfig.from_yaml(config_path)
     cfg.data.partition_mode = "four_region"
     cfg.data.class_regions = deepcopy(DEFAULT_FOUR_REGION_PRESET)
+    overrides = apply_four_region_learning_mode(cfg, args.learning_mode)
     load_classification_dataset(cfg.data.dataset_name, root=REPO_ROOT / cfg.paths.data_root)
 
     bundle = build_run_data(cfg, REPO_ROOT, seed=args.seed, device=device)
+    if overrides:
+        print(f"Learning overrides: {overrides}")
+    print(
+        f"Training: epochs={cfg.training.epochs}, lr={cfg.training.learning_rate}, "
+        f"batch={cfg.training.train_batch_size}"
+    )
     print(f"Run: {run_name} | device={device} | output={run_dir}")
     print("Split sizes:")
     for label, count in describe_four_region_split(bundle.split_spec, cfg.data.class_regions).items():

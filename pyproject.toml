@@ -24,6 +24,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=7.4.0", "nbformat>=5.10.0"]
+notebook = ["ipywidgets>=8.0.0", "jupyter>=1.0.0"]
 ek_fak = ["kronfluence>=0.1.0"]
 
 [tool.pytest.ini_options]

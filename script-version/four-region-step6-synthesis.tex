@@ -276,6 +276,27 @@ For signal $s$, $\Delta s = \bar{s}_{\texttt{alea.}} - \bar{s}_{\texttt{epis.}}$
 Each eval image is one row in \texttt{per\_sample\_signals.csv} (\cref{tab:runs}); numbers come from DualXDA columns in \resroot\texttt{fashion\_mlp/} and \texttt{cifar\_resnet/} (preview \cref{tab:csv-preview}).
 We report pack means, $\rho(H_i,\mathrm{PR}_i)$, headline pool AUROC, graded severity, and auxiliary axes.
 
+\subsection{MC-dropout predictive signals (\texttt{expected\_entropy}, \texttt{mutual\_info})}
+\label{sec:mc-predictive}
+
+A second signal family measures \textbf{predictive} uncertainty from $T{=}10$ stochastic forward passes (MC dropout; requires \texttt{dropout}$>0$).
+Let $\bar{p}(y\mid x)=\mathbb{E}_\theta\, p(y\mid x,\theta)$ and $H(p)=-\sum_c p_c\log p_c$.
+\begin{equation}
+  \begin{aligned}
+    H_{\mathrm{tot}}(x) &= H\bigl[\bar{p}(y\mid x)\bigr]
+      && \text{(total; \texttt{predictive\_entropy})}, \\
+    H_{\mathrm{alea}}(x) &= \mathbb{E}_\theta\bigl[H\bigl(p(y\mid x,\theta)\bigr)\bigr]
+      && \text{(aleatoric; \texttt{expected\_entropy})}, \\
+    I_{\mathrm{epi}}(x) &= H_{\mathrm{tot}}(x) - H_{\mathrm{alea}}(x)
+      && \text{(epistemic; \texttt{mutual\_info})}.
+  \end{aligned}
+  \label{eq:mc-decomp}
+\end{equation}
+So $H_{\mathrm{tot}} = H_{\mathrm{alea}} + I_{\mathrm{epi}}$: aleatoric is average per-pass entropy; epistemic is how much predictions move across passes (BALD / mutual information).
+This is \emph{not} attribution width ($H_i$, $\mathrm{PR}_i$ in \cref{eq:attr-entropy}).
+On the headline axis (\texttt{noisy\_vs\_sparse}), Fashion ranks \texttt{expected\_entropy} best (pool AUROC $0.91$); \texttt{mutual\_info} is strong ($0.74$) but below width metrics on pack means (\cref{tab:means}).
+CIFAR ResNet is near chance for both ($0.58$ / $0.60$); see \cref{tab:mc-empirical} and \cref{sec:mc-appendix}.
+
 \subsection{Group means: entropy and participation (\cref{tab:means})}
 \label{sec:group-means}
 
@@ -443,12 +464,50 @@ Axis & Signal & F & C \\
 \label{sec:synthesis}
 %==============================================================================
 
-Fashion separates headline packs on width and graded severity (\cref{tab:pool-auroc}, \cref{sec:graded-severity}); CIFAR ResNet width stays near chance while $\mathrm{MI}_i$, $C_i^{(k)}$, and auxiliary axes recover signal (\cref{tab:aux-contrasts}).
+Fashion separates headline packs on width and graded severity (\cref{tab:pool-auroc}, \cref{sec:graded-severity}); predictive MC signals add a strong Fashion baseline (\texttt{expected\_entropy} pool AUROC $0.91$, \cref{tab:mc-empirical}) but do not rescue CIFAR on the headline axis.
+CIFAR ResNet width stays near chance while $\mathrm{MI}_i$, $C_i^{(k)}$, and auxiliary axes recover signal (\cref{tab:aux-contrasts}).
 Longer ResNet training and DINOv2 partially mitigate (\cref{tab:followup-acc} and \cref{tab:followup-auroc}) but do not close the Fashion gap.
 Open: default \texttt{cifar\_dinov2} at 12 epochs; four-region noise/undertraining sweeps (\cref{sec:sweeps}).
 
 %==============================================================================
 \appendix
+\section{MC-dropout uncertainty decomposition}
+\label{sec:mc-appendix}
+%==============================================================================
+
+\noindent\textbf{Registry mapping} (paper mode; \texttt{uqlab\_core/evaluation/signals/mc\_dropout.py}).
+\cref{eq:mc-decomp} is the information-theoretic split of predictive entropy under MC sampling.
+Columns exported as \texttt{expected\_entropy} ($H_{\mathrm{alea}}$) and \texttt{mutual\_info} ($I_{\mathrm{epi}}$); total $H_{\mathrm{tot}}$ is \texttt{predictive\_entropy} when enabled.
+
+\medskip
+\noindent\textbf{Empirical performance} (default runs, seed~\runseed).
+\cref{tab:mc-empirical} reports pool AUROC on \texttt{noisy\_vs\_sparse} (rank \texttt{alea.} above \texttt{epis.}) and one-vs-rest (OVR) AUROC per eval pack from \texttt{summary.md}.
+OVR scores whether a signal separates one pack from all others; pool AUROC is the headline pairwise contrast on the same two packs.
+
+\begin{table}[H]
+\centering
+\caption{MC-dropout signals: empirical separation (default \texttt{fashion\_mlp} / \texttt{cifar\_resnet}).}
+\label{tab:mc-empirical}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}llrrrr@{}}
+\toprule
+ & & \multicolumn{2}{c}{Pool AUROC (\texttt{noisy\_vs\_sparse})} & \multicolumn{2}{c}{OVR AUROC (alea.\ / epis.)} \\
+\cmidrule(lr){3-4}\cmidrule(lr){5-6}
+Signal & Role & F & C & F & C \\
+\midrule
+\texttt{expected\_entropy} & $H_{\mathrm{alea}}$ & 0.91 & 0.58 & 0.84 / 0.30 & 0.57 / 0.47 \\
+\texttt{mutual\_info} & $I_{\mathrm{epi}}$ & 0.74 & 0.60 & 0.60 / 0.32 & 0.59 / 0.47 \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.25em}
+{\scriptsize
+Pool AUROC from \metricsdir\texttt{pairwise\_auroc.csv}; OVR from \texttt{summary.md}.
+Fashion: \texttt{expected\_entropy} is the strongest predictive separator on the headline axis; CIFAR remains modest.
+Attribution width ($H_i$, $\mathrm{PR}_i$) and structure ($C_i^{(k)}$) are compared in \cref{tab:pool-auroc}.}
+\end{table}
+
 \section{CIFAR follow-up runs}
 \label{sec:cross-dataset}
 %==============================================================================

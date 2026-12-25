@@ -1,6 +1,6 @@
 # uqlab_core — Agent Instructions
 
-<!-- Primary agent focus for notebook and assignment work. Parent: ../../AGENTS.md -->
+<!-- Primary agent focus for notebook and assignment work. Repo pointer: ../../AGENTS.md → uqlab-streamlit/AGENTS.md -->
 
 ## Overview
 
@@ -46,7 +46,7 @@ Canonical notebook: [`notebooks/four_region_paper_flow.ipynb`](../../notebooks/f
 
 **`*_shim.py` legacy only**: After refactor, superseded modules are renamed `*_shim.py`. First-party code and notebooks import canonical paths. Shims exist for `uqlab.*` compatibility only.
 
-**Notebook import manifest**: Cell 1 groups imports: data / model / metric / runner / reporting. Cells 2–3 add no imports. See [`notebooks/AGENTS.md`](../../notebooks/AGENTS.md).
+**Notebook import manifest**: Cell 1 groups imports: data / model / metric / runner / reporting. Cells 2–3 add no imports. See [`notebooks/AGENTS.md`](../../notebooks/AGENTS.md) (→ [`uqlab-streamlit/notebooks/AGENTS.md`](../../../uqlab-streamlit/notebooks/AGENTS.md)).
 
 ## Key Files
 

@@ -39,9 +39,12 @@ def train_feature_model(
     )
     criterion = nn.CrossEntropyLoss()
 
+    from tqdm.auto import tqdm
+
     model = model.to(device)
     model.train()
-    for epoch in range(training_config.epochs):
+    epoch_bar = tqdm(range(training_config.epochs), desc="Training", unit="epoch")
+    for epoch in epoch_bar:
         total_loss = 0.0
         for xb, yb in loader:
             xb = xb.to(device)
@@ -52,11 +55,8 @@ def train_feature_model(
             loss.backward()
             optimizer.step()
             total_loss += float(loss.item())
-        if (epoch + 1) % max(1, training_config.epochs // 3) == 0 or epoch == training_config.epochs - 1:
-            print(
-                f"  Epoch {epoch + 1}/{training_config.epochs}, "
-                f"loss={total_loss / max(1, len(loader)):.4f}"
-            )
+        mean_loss = total_loss / max(1, len(loader))
+        epoch_bar.set_postfix(loss=f"{mean_loss:.4f}")
 
     return model
 
@@ -86,9 +86,12 @@ def train_image_model(
 
     criterion = nn.CrossEntropyLoss()
 
+    from tqdm.auto import tqdm
+
     model = model.to(device)
     model.train()
-    for epoch in range(training_config.epochs):
+    epoch_bar = tqdm(range(training_config.epochs), desc="Training", unit="epoch")
+    for epoch in epoch_bar:
         total_loss = 0.0
         for images, labels in train_loader:
             images, labels = images.to(device), labels.to(device)
@@ -101,10 +104,8 @@ def train_image_model(
 
             total_loss += float(loss.item())
 
-        print(
-            f"Epoch {epoch + 1}/{training_config.epochs}, "
-            f"Loss: {total_loss / max(1, len(train_loader)):.4f}"
-        )
+        mean_loss = total_loss / max(1, len(train_loader))
+        epoch_bar.set_postfix(loss=f"{mean_loss:.4f}")
 
     return model
 
